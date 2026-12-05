@@ -1,91 +1,12 @@
 import { test, expect, withData, useKeyStorage } from '../fixtures';
 import { dayKey, noonDaysAgo } from '../support/seed';
 
-// Phase 4 "Horizon": life goals with pace, the Year tab that replaces the spreadsheet calendar,
-// social stats (typed or imported from a CSV) and the AI weekly review chat.
-// Seeded goals run from 50 days ago to 50 days ahead, so today is exactly half way.
+// Phase 4 "Horizon": the Year tab that replaces the spreadsheet calendar, social stats (typed or
+// imported from a CSV) and the AI weekly review chat. Number goals with a pace are on the Goals
+// page now (goals.spec.ts).
 
 const FAKE_KEY = 'sk-ant-e2e-0000000000000000';
 const TODAY = dayKey(Date.now());
-const inDays = (n: number) => dayKey(noonDaysAgo(-n));
-
-test.describe('life goals', () => {
-  test.use(withData((s) => {
-    s.withoutStarterRoutine();
-    const run = s.metric('Run', { unit: 'mi' });
-    s.log(run, 50, 10);
-    s.goal('Run 100 miles', { metricId: run, target: 100 });
-    const swim = s.metric('Swim', { unit: 'laps' });
-    s.log(swim, 5, 10);
-    s.goal('Swim 100 laps', { metricId: swim, target: 100 });
-    s.steps(s.item('Finish the EP', { section: 'Music', nextStep: null }), ['Write', 'Record']);
-    for (const [n, v] of [['Squat', 315], ['Bench', 225], ['Deadlift', 405]] as const) s.log(s.metric(n, { unit: 'lb', kind: 'best', grp: '1000 lb club' }), v, 20);
-    s.goal('1000 lb club', { kind: 'group', grp: '1000 lb club', target: 1000 });
-  }));
-
-  test('each goal shows where it stands against an even pace, behind first', async ({ nudge }) => {
-    await nudge.goTo('Progress');
-    await expect(nudge.year.goals.getByTestId('goal')).toHaveCount(3);
-    await expect(nudge.year.goals.getByTestId('goal').first()).toContainText('Swim 100 laps');
-    await expect(nudge.year.goalState('Swim 100 laps')).toHaveText('Behind');
-    await expect(nudge.year.goalState('Run 100 miles')).toHaveText('On pace');
-    await expect(nudge.year.goalText('Run 100 miles')).toHaveText('50 of 100 mi');
-    await expect(nudge.year.goal('Run 100 miles')).toContainText(/About 7(\.\d)? mi a week gets you there\./);
-    await expect(nudge.year.goalState('1000 lb club')).toHaveText('Ahead');
-    await expect(nudge.year.goalText('1000 lb club')).toHaveText('945 of 1,000 lb across 3');
-    await expect(nudge.year.goal('Run 100 miles').getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-  });
-
-  test('a new goal counts from today, and logging on the year view moves it', async ({ nudge }) => {
-    await nudge.goTo('Progress');
-    await nudge.year.addGoal({ title: 'Run 200 miles', kind: 'A measurement', tracks: 'Run', target: 200, by: inDays(90) });
-    await nudge.toast.expectMessage('Goal set: Run 200 miles');
-    await expect(nudge.year.goalText('Run 200 miles')).toHaveText('0 of 200 mi');
-
-    await nudge.year.openDay(TODAY);
-    await nudge.year.log('Run', 12);
-    await expect(nudge.year.goalText('Run 200 miles')).toHaveText('12 of 200 mi');
-    await expect(nudge.year.goalText('Run 100 miles')).toHaveText('62 of 100 mi');
-  });
-
-  test('the form explains what is missing instead of saving a broken goal', async ({ nudge }) => {
-    await nudge.goTo('Progress');
-    await nudge.year.goals.getByRole('button', { name: '+ Target' }).click();
-    await nudge.year.goalForm.getByLabel('Goal', { exact: true }).fill('Finish later');
-    await nudge.year.goalForm.getByLabel('Target').fill('10');
-    await nudge.year.goalForm.getByLabel('From').fill(inDays(10));
-    await nudge.year.goalForm.getByLabel('By').fill(inDays(5));
-    await nudge.year.goalForm.getByRole('button', { name: 'Add goal' }).click();
-    await nudge.toast.expectMessage("Couldn't save: The date has to be after the start");
-    await expect(nudge.year.goal('Finish later')).toHaveCount(0);
-  });
-
-  test('a goal can be marked achieved, and deleted with undo', async ({ nudge }) => {
-    await nudge.goTo('Progress');
-    const swim = nudge.year.goal('Swim 100 laps');
-    await swim.getByRole('button', { name: 'Mark achieved' }).click();
-    await expect(nudge.year.goalState('Swim 100 laps')).toHaveText('Achieved');
-    await expect(nudge.year.goals.getByTestId('goal').last()).toContainText('Swim 100 laps');
-
-    await nudge.year.goal('Run 100 miles').getByRole('button', { name: 'Delete goal Run 100 miles' }).click();
-    await expect(nudge.year.goal('Run 100 miles')).toHaveCount(0);
-    await nudge.toast.expectMessage('Deleted Run 100 miles');
-    await nudge.toast.undo();
-    await expect(nudge.year.goalState('Run 100 miles')).toHaveText('On pace');
-  });
-
-  test('a project goal follows its steps', async ({ nudge }) => {
-    await nudge.goTo('Progress');
-    await nudge.year.addGoal({ title: 'EP out', kind: 'A project', tracks: 'Finish the EP', by: inDays(60) });
-    await expect(nudge.year.goalText('EP out')).toHaveText('0 of 2 steps');
-
-    await nudge.goTo('Today');
-    await nudge.upNext.expectSuggesting('Finish the EP');
-    await nudge.upNext.root.getByRole('button', { name: 'Tick off this step' }).click();
-    await nudge.goTo('Progress');
-    await expect(nudge.year.goalText('EP out')).toHaveText('1 of 2 steps');
-  });
-});
 
 test.describe('year view', () => {
   test.use(withData((s) => {
@@ -162,9 +83,10 @@ test.describe('social stats', () => {
     await expect(nudge.social.value('Instagram followers')).toContainText('+150 in 30 days');
 
     // Social numbers can be goals too.
-    await nudge.goTo('Progress');
-    await nudge.year.addGoal({ title: '2k followers', kind: 'A measurement', tracks: 'Instagram followers', target: 2000, from: d(35), by: inDays(30) });
-    await expect(nudge.year.goalText('2k followers')).toHaveText('1,350 of 2,000');
+    await nudge.goTo('Goals');
+    await nudge.goals.add('2k followers');
+    await nudge.goals.trackNumber('2k followers', { tracks: 'Instagram followers', target: 2000 });
+    await expect(nudge.goals.numberText('2k followers')).toHaveText('1,350 of 2,000');
   });
 
   test('a duplicate name is refused', async ({ nudge }) => {

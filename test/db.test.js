@@ -352,6 +352,7 @@ test('upgrading folds the starter mix template into the routine, keeping its his
   old.run('ALTER TABLE items DROP COLUMN description');
   old.run('ALTER TABLE items DROP COLUMN due');
   old.run('ALTER TABLE items DROP COLUMN aim_id');
+  old.run('ALTER TABLE goals DROP COLUMN aim_id');
   old.run('DROP TABLE aims');
   for (const t of SYNC_ID_TABLES.filter((x) => x !== 'aims')) { old.run(`DROP INDEX ${t}_gid`); old.run(`ALTER TABLE ${t} DROP COLUMN gid`); }
   old.run('DROP TABLE sync_state; DROP TABLE sync_shadow; DROP TABLE sync_meta;');
@@ -518,6 +519,7 @@ test('upgrading gives the Monday mix its real steps and 6:00 AM, unless you chan
     old.run('ALTER TABLE items DROP COLUMN description');
     old.run('ALTER TABLE items DROP COLUMN due');
     old.run('ALTER TABLE items DROP COLUMN aim_id');
+    old.run('ALTER TABLE goals DROP COLUMN aim_id');
     old.run('DROP TABLE aims');
     old.run('PRAGMA user_version = 14');
     fs.writeFileSync(file, Buffer.from(old.export()));
@@ -555,4 +557,54 @@ test('goals: cards break one down; deleting a goal keeps its cards, and undo tie
   assert.equal(find(db, art).aimId, ep);
   assert.equal(find(db, song).aimId, ep);
   assert.throws(() => db.addAim({ title: '  ' }));
+});
+
+test('one goal system: a number target always belongs to a goal, which carries its date, achieved state and deletes', async () => {
+  const initSqlJs = require('sql.js');
+  const SQL = await initSqlJs();
+  // A 0.23 database (no goals.aim_id) with a Target from Progress, made before goals could track numbers.
+  const file = tmpFile();
+  const first = await openDatabase(file);
+  const music = first.snapshot().sections.find((x) => x.name === 'Music').id;
+  const ep = first.addItem({ sectionId: music, title: 'EP out' });
+  const run = first.addMetric({ name: 'Run', unit: 'mi', kind: 'sum' });
+  first.close();
+  const old = new SQL.Database(fs.readFileSync(file));
+  old.run('ALTER TABLE goals DROP COLUMN aim_id');
+  old.run(`INSERT INTO goals (title, kind, metric_id, target, dir, starts, due, created_at, gid) VALUES ('Run 300 miles', 'metric', ?, 300, 'up', '2026-01-01', '2026-12-31', 1, 'g-run')`, [run]);
+  old.run(`INSERT INTO goals (title, kind, item_id, dir, starts, due, created_at) VALUES ('EP out', 'project', ?, 'up', '2026-01-01', '2027-03-01', 2)`, [ep]);
+  fs.writeFileSync(file, Buffer.from(old.export()));
+
+  const db = await openDatabase(file);
+  const aims = db.snapshot().aims;
+  const goals = db.lifeSnapshot().goals;
+  assert.deepEqual(aims.map((a) => [a.title, a.target]), [['Run 300 miles', '2026-12-31'], ['EP out', '2027-03-01']], 'each target got a goal');
+  assert.ok(goals.every((g) => aims.some((a) => a.id === g.aimId)));
+  assert.equal(find(db, ep).aimId, aims[1].id, "a project target's project becomes one of the goal's cards");
+  assert.equal(db._sql.one('SELECT gid FROM aims WHERE id = ?', [aims[0].id]).gid, 'g-run:aim', 'a synced target makes the same goal on every PC');
+  db.close();
+  const again = await openDatabase(file);
+  assert.equal(again.snapshot().aims.length, 2, 'adopting runs once');
+
+  // A number added on its own still gets a goal; one added to a goal joins it.
+  const lone = again.addGoal({ title: 'Bench 225', kind: 'metric', metricId: run, target: 225, starts: '2026-12-01', due: '2027-06-01' });
+  const loneAim = again.lifeSnapshot().goals.find((g) => g.id === lone).aimId;
+  assert.equal(again.snapshot().aims.find((a) => a.id === loneAim).title, 'Bench 225');
+  const aim = again.addAim({ title: 'Get fit', target: '2027-05-01' });
+  const num = again.addGoal({ title: 'Get fit', kind: 'metric', metricId: run, target: 100, starts: '2026-12-01', due: '2027-05-01', aimId: aim });
+  assert.equal(again.snapshot().aims.length, 4);
+  assert.equal(again.lifeSnapshot().goals.find((g) => g.id === num).aimId, aim);
+
+  // The goal's date and achieved state carry to its numbers; deleting takes them, undo brings them back.
+  again.updateAim(aim, { target: '2027-08-01' });
+  again.updateAim(aim, { doneAt: 5 });
+  let g = again.lifeSnapshot().goals.find((x) => x.id === num);
+  assert.equal(g.due, '2027-08-01');
+  assert.equal(g.doneAt, 5);
+  const undo = again.deleteAim(aim);
+  assert.equal(again.lifeSnapshot().goals.some((x) => x.id === num), false);
+  again.restoreAim(undo);
+  g = again.lifeSnapshot().goals.find((x) => x.id === num);
+  assert.equal(g.aimId, aim);
+  assert.equal(g.target, 100);
 });

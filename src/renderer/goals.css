@@ -69,3 +69,14 @@
 .icon-x:hover { color: var(--stale); background: color-mix(in srgb, var(--stale) 10%, transparent); }
 
 @media (max-width: 520px) { .aim-add { grid-template-columns: minmax(0, 1fr) auto; } .aim-add select { grid-column: 1 / -1; grid-row: 2; } }
+
+/* A number the goal tracks (the old Targets): the bar, state and pace styles come from horizon.css. */
+.aim .aim-num { padding: 8px 0 0; border-top: 1px solid var(--glass-ring, var(--line)); }
+.aim .aim-num .goal-head { align-items: center; }
+.aim .aim-num .goal-text { flex: 1; margin: 0; font-size: 13px; color: var(--ink); }
+.aim .aim-num .goal-bar { margin-top: 6px; }
+.aim .aim-num .goal-pace { margin-top: 6px; }
+.number-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 0; padding: 10px; border-radius: var(--radius-sm, 6px); background: var(--surface-2); }
+.number-form label { display: grid; gap: 4px; color: var(--mute); font-size: 12px; }
+.number-form .sub, .number-form .nf-actions { grid-column: 1 / -1; margin: 0; }
+.nf-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }

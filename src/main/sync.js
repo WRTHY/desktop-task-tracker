@@ -42,7 +42,7 @@ const TABLES = [
   { name: 'nudges', fks: { item_id: 'items' } },
   { name: 'stuck', fks: { item_id: 'items' } },
   { name: 'steps', fks: { item_id: 'items' } },
-  { name: 'goals', fks: { metric_id: 'metrics', item_id: 'items' } },
+  { name: 'goals', fks: { metric_id: 'metrics', item_id: 'items', aim_id: 'aims' } },
   { name: 'journal', key: ['week'] },
   { name: 'energy', key: ['day'] },
   { name: 'moments', key: ['kind', 'day'] },

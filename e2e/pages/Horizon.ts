@@ -1,40 +1,16 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** The Year tab: life goals, the open day and the full-year grid. */
+/** The Year tab: the open day and the full-year grid. (Number goals are on the Goals page: Goals.ts.) */
 export class YearView {
   readonly root: Locator;
-  readonly goals: Locator;
-  readonly goalForm: Locator;
   readonly grid: Locator;
   readonly day: Locator;
   readonly yearPick: Locator;
   constructor(private readonly page: Page) {
     this.root = page.getByTestId('view-year');
-    this.goals = this.root.getByTestId('goals');
-    this.goalForm = this.root.getByTestId('goal-form');
     this.grid = this.root.getByTestId('year-grid');
     this.day = this.root.getByTestId('year-day');
     this.yearPick = this.root.getByLabel('Year', { exact: true });
-  }
-
-  goal(title: string) { return this.goals.getByTestId('goal').filter({ has: this.page.locator('.goal-head b', { hasText: title }) }); }
-  goalState(title: string) { return this.goal(title).getByTestId('goal-state'); }
-  goalText(title: string) { return this.goal(title).getByTestId('goal-text'); }
-
-  /** Add a goal through the form. `tracks` is the measurement, group or project, by its name. */
-  async addGoal(g: { title: string; kind?: 'A measurement' | 'A group (e.g. 1000 lb club)' | 'A project'; tracks?: string; target?: number; by: string; from?: string }) {
-    await this.goals.getByRole('button', { name: '+ Target' }).click();
-    await this.goalForm.getByLabel('Goal', { exact: true }).fill(g.title);
-    if (g.kind) await this.goalForm.getByLabel('Tracks').selectOption({ label: g.kind });
-    if (g.tracks) {
-      const field = this.goalForm.getByLabel(g.kind === 'A project' ? 'Project' : g.kind?.startsWith('A group') ? 'Group' : 'Measurement');
-      await field.selectOption({ label: g.tracks });
-    }
-    if (g.target != null) await this.goalForm.getByLabel('Target').fill(String(g.target));
-    if (g.from) await this.goalForm.getByLabel('From').fill(g.from);
-    await this.goalForm.getByLabel('By').fill(g.by);
-    await this.goalForm.getByRole('button', { name: 'Add goal' }).click();
-    await expect(this.goal(g.title)).toBeVisible();
   }
 
   /** A day cell in the grid, by YYYY-MM-DD. */

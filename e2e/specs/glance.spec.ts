@@ -1,6 +1,7 @@
 import { test, expect, withData } from '../fixtures';
 
-// The glance under the add box on Today: this week by day, and each section over 8 weeks.
+// The glance at the foot of Today's day card: this week by day, and each section over 8 weeks.
+// It's folded to one line (this week's total) until you open it.
 test.describe('this week on Today', () => {
   test.use(withData((s) => {
     s.withoutStarterRoutine();
@@ -13,6 +14,9 @@ test.describe('this week on Today', () => {
     const glance = nudge.page.getByTestId('week-glance');
     await expect(glance).toBeVisible();
     await expect(glance.getByTestId('week-total')).toContainText('1 move');
+    await expect(glance.getByTestId('week-bars')).toBeHidden();
+    await glance.getByText('This week', { exact: true }).click();
+    await expect(glance.getByTestId('week-bars')).toBeVisible();
     const trend = (name: string) => glance.getByTestId('section-trend').filter({ hasText: name });
     await expect(trend('Work')).toContainText('1 day');
     await expect(trend('Personal')).toContainText('not yet');

@@ -440,6 +440,37 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
 
   const lastId = () => one('SELECT last_insert_rowid() AS id').id;
 
+  /**
+   * Give every number target a goal on the Goals page (one goal system). Targets made before
+   * migration 18, or synced in from a PC on an older Nudge, have none yet. The new goal takes the
+   * target's name, date and achieved state; a project target's project becomes one of its cards.
+   * A target that has synced already makes its goal with an id derived from its own, so two PCs
+   * doing this at once end up with one goal, not two.
+   */
+  const adoptTargets = () => {
+    // One goal system (2026-12-05): a number target ("Run 300 miles", "1000 lb club") belongs to a
+    // goal on the Goals page (goals.aim_id), so a goal can be cards, a number, or both. Added by
+    // checking for the column rather than as a numbered migration, so it can't clash with one.
+    if (!all('PRAGMA table_info(goals)').some((c) => c.name === 'aim_id')) { db.exec('ALTER TABLE goals ADD COLUMN aim_id INTEGER;'); persist(); }
+    const orphans = all('SELECT id, title, kind, item_id AS itemId, due, done_at AS doneAt, created_at AS createdAt, gid FROM goals WHERE aim_id IS NULL OR aim_id NOT IN (SELECT id FROM aims) ORDER BY id');
+    if (!orphans.length) return;
+    tx(() => {
+      for (const g of orphans) {
+        const aimGid = g.gid ? `${g.gid}:aim` : null;
+        let aimId = aimGid ? one('SELECT id FROM aims WHERE gid = ?', [aimGid])?.id : null;
+        if (!aimId) {
+          const pos = one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM aims WHERE kind = 'goal'").p;
+          run("INSERT INTO aims (kind, title, target, position, done_at, created_at, gid) VALUES ('goal', ?, ?, ?, ?, ?, ?)",
+            [g.title, isDay(g.due) ? g.due : null, pos, g.doneAt ?? null, g.createdAt ?? now(), aimGid]);
+          aimId = lastId();
+        }
+        run('UPDATE goals SET aim_id = ? WHERE id = ?', [aimId, g.id]);
+        if (g.kind === 'project' && g.itemId) run('UPDATE items SET aim_id = ? WHERE id = ? AND aim_id IS NULL', [aimId, g.itemId]);
+      }
+    });
+  };
+  adoptTargets();
+
   /** Pick a reward of this size (or the next size down), rotating so the same one doesn't always come up. */
   const pickReward = (size, exact = false) => {
     for (const sz of exact ? [size] : SIZES.slice(0, SIZES.indexOf(size) + 1).reverse()) {
@@ -870,24 +901,37 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
       if ('kind' in f) { sets.push('kind = ?'); vals.push(f.kind === 'idea' ? 'idea' : 'goal'); }
       if ('doneAt' in f) { sets.push('done_at = ?'); vals.push(numOrNull(f.doneAt)); }
       if (!sets.length) return;
-      tx(() => run(`UPDATE aims SET ${sets.join(', ')} WHERE id = ?`, [...vals, id]));
+      tx(() => {
+        run(`UPDATE aims SET ${sets.join(', ')} WHERE id = ?`, [...vals, id]);
+        // A goal's numbers share its date and its achieved state.
+        if ('target' in f && isDay(f.target)) run('UPDATE goals SET due = ?, starts = MIN(starts, ?) WHERE aim_id = ?', [f.target, f.target, id]);
+        if ('doneAt' in f) run('UPDATE goals SET done_at = ? WHERE aim_id = ?', [numOrNull(f.doneAt), id]);
+      });
     },
     /** Delete a goal or idea. Its cards stay, just no longer under it. Returns what Undo needs. */
     deleteAim(id) {
       return tx(() => {
         const aim = one('SELECT id, kind, title, notes, target, position, done_at AS doneAt, created_at AS createdAt FROM aims WHERE id = ?', [id]);
         const cards = all('SELECT id FROM items WHERE aim_id = ?', [id]).map((r) => r.id);
+        // Its numbers go with it (Undo brings them back); its cards stay, just no longer under it.
+        const numbers = all('SELECT id, title, kind, metric_id, grp, item_id, target, dir, starts, due, done_at, created_at FROM goals WHERE aim_id = ?', [id]);
+        run('DELETE FROM goals WHERE aim_id = ?', [id]);
         run('UPDATE items SET aim_id = NULL WHERE aim_id = ?', [id]);
         run('DELETE FROM aims WHERE id = ?', [id]);
-        return { aim, cards };
+        return { aim, cards, numbers };
       });
     },
-    restoreAim({ aim, cards = [] } = {}) {
+    restoreAim({ aim, cards = [], numbers = [] } = {}) {
       if (!aim) return;
       tx(() => {
         run('INSERT INTO aims (id, kind, title, notes, target, position, done_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           [aim.id, aim.kind, aim.title, aim.notes ?? null, aim.target ?? null, aim.position ?? 0, aim.doneAt ?? null, aim.createdAt ?? now()]);
         for (const c of cards) run('UPDATE items SET aim_id = ? WHERE id = ?', [aim.id, c]);
+        for (const g of numbers) {
+          run(`INSERT INTO goals (id, title, kind, metric_id, grp, item_id, target, dir, starts, due, done_at, created_at, aim_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [g.id, g.title, g.kind, g.metric_id, g.grp, g.item_id, g.target, g.dir, g.starts, g.due, g.done_at, g.created_at, aim.id]);
+        }
       });
     },
 
@@ -1134,7 +1178,7 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
       const journal = all('SELECT week, events, milestone FROM journal ORDER BY week');
       const touchDays = all('SELECT i.section_id AS sectionId, t.day FROM touches t JOIN items i ON i.id = t.item_id');
       const goals = all(`SELECT id, title, kind, metric_id AS metricId, grp, item_id AS itemId, target, dir, starts, due,
-                                done_at AS doneAt, created_at AS createdAt FROM goals ORDER BY due, id`);
+                                done_at AS doneAt, created_at AS createdAt, aim_id AS aimId FROM goals ORDER BY due, id`);
       // What moved on each day, by project, for the year view.
       const touched = all(`SELECT t.day, i.id AS itemId, i.title, i.section_id AS sectionId FROM touches t JOIN items i ON i.id = t.item_id
                            GROUP BY t.day, i.id ORDER BY t.day`);
@@ -1149,11 +1193,14 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
      */
     addGoal(g) {
       const f = cleanGoal(g, true);
-      return tx(() => {
-        run(`INSERT INTO goals (title, kind, metric_id, grp, item_id, target, dir, starts, due, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [f.title, f.kind, f.metricId, f.grp, f.itemId, f.target, f.dir, f.starts, f.due, now()]);
+      const aimId = one('SELECT id FROM aims WHERE id = ?', [numOrNull(g.aimId)])?.id ?? null;
+      const id = tx(() => {
+        run(`INSERT INTO goals (title, kind, metric_id, grp, item_id, target, dir, starts, due, created_at, aim_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [f.title, f.kind, f.metricId, f.grp, f.itemId, f.target, f.dir, f.starts, f.due, now(), aimId]);
         return lastId();
       });
+      if (!aimId) adoptTargets(); // a number on its own still gets a goal on the Goals page
+      return id;
     },
     updateGoal(id, fields) {
       const cur = one('SELECT title, kind, metric_id AS metricId, grp, item_id AS itemId, target, dir, starts, due FROM goals WHERE id = ?', [id]);

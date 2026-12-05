@@ -101,6 +101,7 @@ const horizon = createHorizon({
 const goals = createGoals({
   api, act, toast: (m, undo) => toast(m, undo),
   getState: () => state,
+  life: () => life.data(),
   openCard: (id) => {
     document.querySelector('.tabs [data-tab=today]').click();
     openItem = id;
@@ -125,8 +126,7 @@ async function load() {
   // A refresh (window focus, the strip, the 30-minute tick) mid-drag waits until the drop.
   if (sortable.active()) { renderAfterDrag = true; return; }
   render();
-  if (tab === 'goals') renderTab();
-  else if (tab !== 'today') { await life.load(); renderTab(); }
+  if (tab !== 'today') { await life.load(); renderTab(); } // Goals shows numbers from the measurements too
   momentum.checkBadges();
 }
 
@@ -258,6 +258,8 @@ function renderMomentum() {
  */
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// Folded by default so the day card stays short; it remembers being opened.
+let glanceOpen = localStorage.getItem('nudge.glanceOpen') === '1';
 function renderGlance(sections, items) {
   const el = $('glance');
   const listed = notInbox(items);
@@ -270,8 +272,8 @@ function renderGlance(sections, items) {
   const dayLabel = (d) => new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   const vs = wk.delta > 0 ? `${wk.delta} more than last week` : wk.delta < 0 ? `${-wk.delta} fewer than last week` : 'same as last week';
   const sum = `${plural(wk.total, 'move')} so far, ${vs} by now`;
-  el.innerHTML = `
-    <div class="gl-head"><h3>This week</h3><span class="gl-sum" data-testid="week-total" title="${esc(sum)}"><b>${wk.total}</b> ${wk.total === 1 ? 'move' : 'moves'}${wk.last || wk.total ? ` <span class="gl-vs">${wk.delta > 0 ? '+' : wk.delta < 0 ? '−' : '±'}${Math.abs(wk.delta)} on last week</span>` : ''}</span></div>
+  el.innerHTML = `<details class="gl-fold" data-testid="week-glance-fold"${glanceOpen ? ' open' : ''}><summary>
+    <div class="gl-head"><h3>This week</h3><span class="gl-sum" data-testid="week-total" title="${esc(sum)}"><b>${wk.total}</b> ${wk.total === 1 ? 'move' : 'moves'}${wk.last || wk.total ? ` <span class="gl-vs">${wk.delta > 0 ? '+' : wk.delta < 0 ? '−' : '±'}${Math.abs(wk.delta)} on last week</span>` : ''}</span></div></summary>
     <div class="gl-bars" data-testid="week-bars" role="img" aria-label="${esc(sum)}. ${wk.days.filter((d) => !d.future).map((d, i) => `${DOW[i]} ${d.n}`).join(', ')}">
       ${wk.days.map((d, i) => `<span class="gl-day${d.today ? ' today' : ''}${d.future ? ' future' : ''}" data-n="${d.n}" title="${esc(d.future ? dayLabel(d) : `${dayLabel(d)}: ${plural(d.n, 'move')}`)}">
         <span class="gl-col"><i data-h="${d.future ? 0 : d.n / top}"></i></span><span class="gl-dow">${DOW[i].slice(0, 1)}</span></span>`).join('')}
@@ -283,7 +285,11 @@ function renderGlance(sections, items) {
         <span class="gl-spark" role="img" aria-label="${esc(s.name)}: days active each week, oldest first: ${s.weeks.join(', ')}">${s.weeks.map((n, k) => `<i class="${k === s.weeks.length - 1 ? 'now' : ''}" data-h="${n / 7}" title="${k === s.weeks.length - 1 ? 'This week' : k === s.weeks.length - 2 ? 'Last week' : `${s.weeks.length - 1 - k} weeks ago`}: ${plural(n, 'day')}"></i>`).join('')}</span>
         <span class="gl-days">${s.thisWeek ? plural(s.thisWeek, 'day') : 'not yet'}</span>
       </div>`).join('')}
-    </div>`;
+    </div></details>`;
+  el.querySelector('details').addEventListener('toggle', (e) => {
+    glanceOpen = e.target.open;
+    localStorage.setItem('nudge.glanceOpen', glanceOpen ? '1' : '0');
+  });
   // The CSP blocks inline style attributes, so heights go on through the CSSOM.
   for (const i of el.querySelectorAll('[data-h]')) i.style.setProperty('--h', i.dataset.h);
 }
@@ -310,7 +316,8 @@ function renderDone(items) {
   const el = $('done');
   const list = doneToday(notInbox(items));
   const earned = rhythm.earnedHtml();
-  el.hidden = !list.length && !earned;
+  // It lives in the day card, so it only shows while that card is on today.
+  el.hidden = selectedDay !== dayKey() || (!list.length && !earned);
   if (el.hidden) return;
   el.innerHTML = `<div class="done-head"><h3>Done today</h3><span class="done-count">${list.length}</span></div>
     ${list.length ? `<div class="done-list">${list.map((i) => `<span class="done-chip" data-testid="done-chip">${CHECK}${esc(i.title)}</span>`).join('')}</div>` : ''}

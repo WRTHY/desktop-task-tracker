@@ -6,10 +6,11 @@ import { EveningLaunch, WindDown, WeeklyReview, RhythmSettings } from './Rhythm'
 import { ThisWeek, Trends } from './LifeViews';
 import { MomentumSettings, StepsEditor } from './Momentum';
 import { YearView, Social, AiReview } from './Horizon';
+import { GoalsPage } from './Goals';
 import { dragAndDrop } from '../support/drag';
 
 type SettingsPane = 'General' | 'Evenings & rewards' | 'Look & badges' | 'AI helper' | 'Templates' | 'Data';
-type Tab = 'Today' | 'Progress';
+type Tab = 'Today' | 'Goals' | 'Progress';
 type Kind = 'Ongoing' | 'One-off' | 'Repeats';
 
 /**
@@ -31,6 +32,7 @@ export class NudgePage {
   readonly rhythmSettings: RhythmSettings;
   readonly momentum: MomentumSettings;
   readonly year: YearView;
+  readonly goals: GoalsPage;
   readonly social: Social;
   readonly aiReview: AiReview;
   readonly unlock: Locator;
@@ -59,6 +61,7 @@ export class NudgePage {
     this.rhythmSettings = new RhythmSettings(page);
     this.momentum = new MomentumSettings(page);
     this.year = new YearView(page);
+    this.goals = new GoalsPage(page);
     this.social = new Social(page);
     this.aiReview = new AiReview(page);
     this.unlock = page.getByTestId('unlock');

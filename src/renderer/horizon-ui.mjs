@@ -1,8 +1,8 @@
-// Phase 4 "Horizon" in the window: the Year tab (life goals and a full-year calendar you can log
-// into), Social stats on This week, and the AI weekly review chat inside the weekly review.
+// Phase 4 "Horizon" in the window: the Year tab (a full-year calendar you can log into; number
+// goals moved to the Goals page, see goals-ui.mjs), Social stats on This week, and the AI weekly review chat inside the weekly review.
 // The logic lives in horizon.mjs; app.mjs owns the shared state and calls in.
 import {
-  goalStatus, sortGoals, STATE_LABEL, yearWeeks, dayIndex, cellLabel, cellLevel,
+  goalStatus, sortGoals, yearWeeks, dayIndex, cellLabel, cellLevel,
   PLATFORMS, platformLabel, parseSocialCsv, socialGrowth, reviewContext,
 } from './horizon.mjs';
 import { lookBack } from './rhythm.mjs';
@@ -14,7 +14,6 @@ const $ = (id) => document.getElementById(id);
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const longDate = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 const shortDate = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const GOAL_KINDS = [['metric', 'A measurement'], ['group', 'A group (e.g. 1000 lb club)'], ['project', 'A project']];
 
 /**
  * deps: api, life (createLife's object), getState, toast(msg, undo), act(fn), load(), aiReady(),
@@ -25,7 +24,6 @@ export function createHorizon(deps) {
   const life = () => deps.life.data();
   let year = Number(dayKey().slice(0, 4));
   let picked = null;       // day open in the year view
-  let goalForm = null;     // null, or the draft of a new goal
   const socialOpen = { add: false };
 
   async function refresh(el, fn) {
@@ -39,54 +37,6 @@ export function createHorizon(deps) {
   const goalData = () => ({ metrics: life().metrics, entries: life().entries, items: deps.getState().items, steps: deps.getState().steps || [] });
   const goalsWithStatus = () => (life().goals || []).map((goal) => ({ goal, status: goalStatus(goal, goalData()) }));
 
-  function goalsHtml() {
-    const list = sortGoals(goalsWithStatus());
-    return `<section class="panel goals" data-testid="goals">
-      <div class="card-head"><h3>Targets</h3><button type="button" class="btn-sm" data-hz="newGoal">${goalForm ? 'Cancel' : '+ Target'}</button></div>
-      ${goalForm ? goalFormHtml() : ''}
-      ${list.length ? list.map(({ goal, status }) => `<div class="goal" data-testid="goal" data-id="${goal.id}" data-state="${status.state}">
-        <div class="goal-head"><b>${esc(goal.title)}</b><span class="goal-state" data-testid="goal-state">${STATE_LABEL[status.state]}</span></div>
-        <div class="goal-bar" role="progressbar" aria-label="${esc(goal.title)} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(status.pct * 100)}"><i data-pct="${Math.round(status.pct * 100)}"></i><b data-pct="${Math.round(status.expected * 100)}" title="Where you'd be at an even pace"></b></div>
-        <p class="goal-text"><span data-testid="goal-text">${esc(status.text)}</span> · ${esc(status.left)} (${esc(shortDate(goal.due))})</p>
-        ${status.pace ? `<p class="goal-pace">${esc(status.pace)}</p>` : ''}
-        <div class="goal-actions">
-          <button type="button" class="chip-btn" data-hz="achieve" aria-pressed="${!!goal.doneAt}">${goal.doneAt ? 'Achieved' : 'Mark achieved'}</button>
-          <button type="button" class="icon-btn" data-hz="deleteGoal" aria-label="Delete goal ${esc(goal.title)}">×</button>
-        </div></div>`).join('')
-        : goalForm ? '' : '<p class="empty-state">A target ties a number to a date: run 500 miles this year, the 1000 lb club by December. Nudge shows whether you\'re on pace. Bigger goals you break into cards live on the Goals page.</p>'}
-    </section>`;
-  }
-
-  function goalFormHtml() {
-    const g = goalForm;
-    const ms = life().metrics.filter((m) => !m.archived);
-    const groups = [...new Set(ms.map((m) => m.grp).filter(Boolean))];
-    const items = deps.notInbox(deps.getState().items).filter((i) => !i.doneAt && i.kind !== 'task' && !i.repeatDays);
-    const m = ms.find((x) => x.id === Number(g.metricId));
-    return `<form class="goal-form" data-testid="goal-form" autocomplete="off">
-      <label class="wide">Goal<input class="field" name="title" maxlength="80" required value="${esc(g.title || '')}" placeholder="e.g. Run 500 miles this year"></label>
-      <label>Tracks<select class="field" name="kind" aria-label="Tracks">${GOAL_KINDS.map(([v, l]) => `<option value="${v}"${g.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      ${g.kind === 'metric' ? `<label>Measurement<select class="field" name="metricId" aria-label="Measurement">${ms.map((x) => `<option value="${x.id}"${x.id === Number(g.metricId) ? ' selected' : ''}>${esc(x.name)}</option>`).join('') || '<option value="">Add one on Review first</option>'}</select></label>` : ''}
-      ${g.kind === 'group' ? `<label>Group<select class="field" name="grp" aria-label="Group">${groups.map((x) => `<option${x === g.grp ? ' selected' : ''}>${esc(x)}</option>`).join('') || '<option value="">Give measurements a group first</option>'}</select></label>` : ''}
-      ${g.kind === 'project' ? `<label>Project<select class="field" name="itemId" aria-label="Project">${items.map((x) => `<option value="${x.id}"${x.id === Number(g.itemId) ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>` : ''}
-      ${g.kind !== 'project' ? `<label>Target<input class="field" name="target" inputmode="decimal" required value="${esc(g.target ?? '')}" placeholder="${m && m.unit ? esc(m.unit) : 'number'}"></label>` : ''}
-      ${g.kind === 'metric' ? `<label>Means<select class="field" name="dir" aria-label="Means"><option value="up"${g.dir !== 'down' ? ' selected' : ''}>Reach it</option><option value="down"${g.dir === 'down' ? ' selected' : ''}>Get down to it</option></select></label>` : ''}
-      <label>From<input class="field" type="date" name="starts" value="${esc(g.starts)}"></label>
-      <label>By<input class="field" type="date" name="due" required value="${esc(g.due)}"></label>
-      <div class="metric-actions"><button class="btn-sm primary">Add goal</button></div>
-    </form>`;
-  }
-
-  function newGoalDraft() {
-    const ms = life().metrics.filter((m) => !m.archived);
-    return { title: '', kind: ms.length ? 'metric' : 'project', metricId: ms[0]?.id ?? '', grp: '', itemId: '', target: '', dir: 'up', starts: dayKey(), due: `${year}-12-31` < dayKey() ? `${year + 1}-12-31` : `${year}-12-31` };
-  }
-  const readForm = (f) => {
-    const d = { ...goalForm };
-    for (const k of ['title', 'kind', 'metricId', 'grp', 'itemId', 'target', 'dir', 'starts', 'due']) if (f.elements[k]) d[k] = f.elements[k].value;
-    return d;
-  };
-
   /* ---------- the year view ---------- */
 
   function renderYear(el) {
@@ -99,7 +49,6 @@ export function createHorizon(deps) {
     el.innerHTML = `
       <div class="trend-head" data-bento="side"><h2>${year}</h2>
         <select class="field" id="yearPick" aria-label="Year">${years.map((y) => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></div>
-      ${goalsHtml()}
       ${picked ? dayHtml(picked, idx.get(picked), journal.get(weekOf(picked))) : ''}
       <section class="panel year-grid" data-testid="year-grid" data-bento="side">
         <div class="yg-head"><span></span>${DAYS.map((d) => `<span>${d}</span>`).join('')}<span>Week</span></div>
@@ -148,33 +97,15 @@ export function createHorizon(deps) {
     const del = e.target.closest('[data-hz-del]');
     if (del) { refresh(yearEl, () => api.deleteEntry(Number(del.dataset.hzDel))); return; }
     if (!hz) return;
-    const g = hz.closest('[data-testid=goal]');
-    const goal = g && (life().goals || []).find((x) => x.id === Number(g.dataset.id));
-    if (hz.dataset.hz === 'newGoal') { goalForm = goalForm ? null : newGoalDraft(); renderYear(yearEl); yearEl.querySelector('.goal-form input')?.focus(); }
     if (hz.dataset.hz === 'closeDay') { picked = null; renderYear(yearEl); }
-    if (hz.dataset.hz === 'achieve' && goal) refresh(yearEl, () => api.goals.achieve(goal.id, !goal.doneAt));
-    if (hz.dataset.hz === 'deleteGoal' && goal) {
-      refresh(yearEl, () => api.goals.remove(goal.id));
-      toast(`Deleted ${goal.title}`, () => api.goals.add(goal));
-    }
   });
   yearEl.addEventListener('change', (e) => {
-    const f = e.target.closest('.goal-form');
-    if (f && ['kind', 'metricId'].includes(e.target.name)) { goalForm = readForm(f); renderYear(yearEl); return; }
-    if (f) { goalForm = readForm(f); return; }
     const k = e.target.dataset.hzJournal;
     if (k && picked) refresh(yearEl, () => api.setJournal(weekOf(picked), { [k]: e.target.value }));
   });
-  // Keep the goal draft as it's typed, so a background refresh never wipes it.
-  yearEl.addEventListener('input', (e) => { const f = e.target.closest('.goal-form'); if (f) goalForm = readForm(f); });
   yearEl.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
-    if (f.classList.contains('goal-form')) {
-      const draft = readForm(f);
-      refresh(yearEl, async () => { await api.goals.add(draft); goalForm = null; toast(`Goal set: ${draft.title}`); });
-      return;
-    }
     if (f.dataset.hzLog) {
       const value = parseFloat(String(f.value.value).replace(',', '.'));
       if (!Number.isFinite(value)) { f.value.focus(); return; }

@@ -66,9 +66,13 @@
   <section class="evening wind" id="winddown" data-testid="wind-down" aria-label="Wind down" hidden></section>
   <section class="energy" id="energy" data-testid="energy" aria-label="Energy today"></section>
   <section class="next" id="next" data-testid="up-next" aria-live="polite"></section>
-  <section class="routines day" id="routines" data-testid="routines" aria-label="The picked day" hidden></section>
-  <section class="done" id="done" data-testid="done-today" aria-label="Done today" hidden></section>
-  <section class="inbox" id="inbox" data-testid="inbox" hidden></section>
+  <!-- The day card: everything about the picked day in one place. What got done today and this
+       week's glance (folded) live here too, so Today is the week bar, Up next, the day and the sections. -->
+  <div class="day-card" id="dayCard" data-testid="day-card">
+    <section class="routines day" id="routines" data-testid="routines" aria-label="The picked day" hidden></section>
+    <section class="done" id="done" data-testid="done-today" aria-label="Done today" hidden></section>
+    <section class="glance" id="glance" data-testid="week-glance" aria-label="This week" hidden></section>
+  </div>
 
   <form class="add" id="add" data-testid="add-form" autocomplete="off">
     <div class="ac">
@@ -89,9 +93,11 @@
     <div class="days" id="addDays" hidden role="group" aria-label="Repeat on"></div>
   </form>
 
-  <main id="sections" data-testid="sections"></main>
-  <!-- After the sections so a narrow window reaches them first; on a wide one it sits in the left column. -->
-  <section class="glance" id="glance" data-testid="week-glance" aria-label="This week" hidden></section>
+  <!-- The right column on a wide window: anything waiting in the Inbox sits on top of the sections it gets filed into. -->
+  <div class="today-main" id="todayMain">
+    <section class="inbox" id="inbox" data-testid="inbox" hidden></section>
+    <main id="sections" data-testid="sections"></main>
+  </div>
   </div>
 
   <div id="view-goals" data-testid="view-goals" hidden></div>

@@ -101,9 +101,10 @@ test.describe('focus screen', () => {
     await nudge.upNext.start();
     await expect(cover).toBeVisible();
     await expect(cover.getByTestId('cover-time')).toHaveText(/^(25:00|24:5\d)$/);
-    await expect(cover.getByTestId('cover-caption')).toHaveText('A painting comes into focus as you work.');
+    await expect(cover.getByTestId('cover-caption')).toHaveText('A painting comes together, piece by piece, as you work.');
     // Offline in tests, so it paints its own colour study.
     await expect(cover).toHaveAttribute('data-source', 'study');
+    await expect(cover.getByTestId('cover-art')).toHaveClass(/ready/);
 
     await finishTimer(app);
     await expect(cover.getByTestId('cover-time')).toHaveText('25 minutes done');

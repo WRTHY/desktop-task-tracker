@@ -1,11 +1,11 @@
-// The focus screen: the painting pool (main process) and how a painting comes into focus.
+// The focus screen: the painting pool (main process) and how a painting is pieced together.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { revealStyle, studyFor, STUDIES } from '../src/renderer/cover.mjs';
+import { gridFor, revealOrder, tilesShown, studyFor, STUDIES } from '../src/renderer/cover.mjs';
 
 const require = createRequire(import.meta.url);
 const { createArt, fits, POOL } = require('../src/main/art.js');
@@ -79,13 +79,31 @@ test('skips works with no image and very tall or very wide ones', () => {
   assert.equal(fits({ image_id: 'a' }), true);
 });
 
-test('the painting starts as a soft wash and ends sharp, full colour and full light', () => {
-  const start = revealStyle(0), mid = revealStyle(0.5), end = revealStyle(1);
-  assert.equal(start.blur, 36);
-  assert.ok(mid.blur < start.blur && mid.blur > end.blur);
-  assert.deepEqual(end, { blur: 0, saturate: 1, bright: 1, scale: 1 });
-  assert.deepEqual(revealStyle(7), end);
-  assert.deepEqual(revealStyle(-1), start);
+test('the puzzle has about 16 pieces on the long side, whatever the shape', () => {
+  assert.deepEqual(gridFor(1600, 1000), { cols: 16, rows: 10 });
+  assert.deepEqual(gridFor(800, 1200), { cols: 11, rows: 16 });
+  assert.deepEqual(gridFor(3000, 400), { cols: 16, rows: 4 }); // never thinner than 4
+});
+
+test('pieces go down from the centre outwards, every one exactly once, the same way for the same session', () => {
+  const order = revealOrder(16, 10, 42);
+  assert.equal(order.length, 160);
+  assert.equal(new Set(order).size, 160);
+  const dist = (i) => Math.hypot((i % 16) - 7.5, Math.floor(i / 16) - 4.5);
+  const first = order.slice(0, 10).map(dist), last = order.slice(-10).map(dist);
+  assert.ok(Math.max(...first) < Math.min(...last), 'the first pieces are nearer the centre than the last');
+  assert.ok(first.every((d) => d < 3.2));
+  assert.deepEqual(revealOrder(16, 10, 42), order);
+  assert.notDeepEqual(revealOrder(16, 10, 43), order); // a new session, a slightly different edge
+});
+
+test('one piece the moment you start, all of them at the end', () => {
+  assert.equal(tilesShown(0, 160), 1);
+  assert.equal(tilesShown(0.5, 160), 81);
+  assert.equal(tilesShown(0.999, 160), 160);
+  assert.equal(tilesShown(1, 160), 160);
+  assert.equal(tilesShown(5, 160), 160);
+  assert.equal(tilesShown(-1, 160), 1);
 });
 
 test('a session keeps the same colour study', () => {

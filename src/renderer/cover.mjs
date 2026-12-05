@@ -1,18 +1,39 @@
-// The focus screen: while a focus session runs, the app steps back and a public-domain painting
-// slowly comes into focus as the time runs down. Its name is the reward at the end.
+// The focus screen: while a focus session runs, the app steps back and a public-domain painting is
+// pieced together, tile by tile from the centre out, as the time runs down. Its name is the reward at the end.
 // The controls stay hidden until you move the mouse; Esc (or "Show app") steps back to the app.
 // With no painting on disk yet (first run offline), it paints a colour study of its own.
 
-/** Blur, colour and light for progress p (0..1): a soft wash at the start, the full painting at the end. */
-export function revealStyle(p) {
+/** The puzzle: how many tiles across and down, about 16 on the long side, for an image of this shape. */
+export function gridFor(width, height, long = 16) {
+  const w = Math.max(1, Number(width) || 1), h = Math.max(1, Number(height) || 1);
+  return w >= h
+    ? { cols: long, rows: Math.max(4, Math.round(long * h / w)) }
+    : { cols: Math.max(4, Math.round(long * w / h)), rows: long };
+}
+
+/**
+ * The order the pieces go in: from the centre outwards, with a little seeded jitter so the edge of
+ * the revealed area is ragged like a puzzle being filled in, not a perfect circle.
+ */
+export function revealOrder(cols, rows, seed = 1) {
+  let r = (Math.abs(Math.floor(Number(seed) || 1)) % 2147483646) + 1;
+  const rand = () => { r = (r * 48271) % 2147483647; return r / 2147483647; };
+  const cx = (cols - 1) / 2, cy = (rows - 1) / 2;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      // normalise so a wide image still fills in as an oval that matches its shape
+      const d = Math.hypot((x - cx) / cols, (y - cy) / rows);
+      tiles.push({ i: y * cols + x, k: d + rand() * 0.09 });
+    }
+  }
+  return tiles.sort((a, b) => a.k - b.k).map((t) => t.i);
+}
+
+/** How many pieces are in place at progress p (0..1). The first goes down as soon as you start. */
+export function tilesShown(p, total) {
   const x = Math.min(1, Math.max(0, Number(p) || 0));
-  const ease = 1 - (1 - x) ** 2; // most of the change early, the last details settle slowly
-  return {
-    blur: Math.round((1 - ease) * 36 * 10) / 10,
-    saturate: Math.round((0.12 + 0.88 * ease) * 100) / 100,
-    bright: Math.round((0.55 + 0.45 * ease) * 100) / 100,
-    scale: Math.round((1.08 - 0.08 * ease) * 1000) / 1000,
-  };
+  return x >= 1 ? total : Math.min(total, 1 + Math.floor(x * total));
 }
 
 /** Colour fields for the offline study, picked by the session so a session keeps its painting. */
@@ -61,11 +82,81 @@ export function createCover({ api, root, getSettings, heroButton }) {
   let piece = null;     // { title, artist, date, src, study }
   let idle = 0;
   let current = null;
+  let puzzle = null;    // { img, canvas size, grid, order, shown, popping }
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** Size the canvas to the painting and make the faint, pixelated board the pieces land on. */
+  function makePuzzle(img, seed) {
+    const canvas = $('.cv-art');
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    canvas.width = w; canvas.height = h;
+    const { cols, rows } = gridFor(w, h);
+    // each tile's average colour: the painting shrunk to one pixel per tile
+    const tiny = document.createElement('canvas');
+    tiny.width = cols; tiny.height = rows;
+    tiny.getContext('2d').drawImage(img, 0, 0, cols, rows);
+    const board = document.createElement('canvas');
+    board.width = w; board.height = h;
+    const g = board.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.filter = 'saturate(.35) brightness(.45)';
+    g.drawImage(tiny, 0, 0, w, h);
+    g.filter = 'none';
+    // thin seams between the pieces still to come
+    g.strokeStyle = 'rgba(12, 11, 16, .9)';
+    g.lineWidth = Math.max(1, Math.round(w / 700));
+    for (let x = 1; x < cols; x++) { const px = Math.round(x * w / cols); g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke(); }
+    for (let y = 1; y < rows; y++) { const py = Math.round(y * h / rows); g.beginPath(); g.moveTo(0, py); g.lineTo(w, py); g.stroke(); }
+    return { img, w, h, cols, rows, board, order: revealOrder(cols, rows, seed), shown: -1, pop: new Map(), raf: 0 };
+  }
+
+  const tileRect = (i) => {
+    const { w, h, cols, rows } = puzzle;
+    const x = i % cols, y = Math.floor(i / cols);
+    const x0 = Math.round(x * w / cols), y0 = Math.round(y * h / rows);
+    return [x0, y0, Math.round((x + 1) * w / cols) - x0, Math.round((y + 1) * h / rows) - y0];
+  };
+
+  /** Put down the first n pieces. New ones pop in with a short squash and settle. */
+  function drawPuzzle(n) {
+    const pz = puzzle;
+    if (n === pz.shown && !pz.pop.size) return;
+    const fresh = pz.shown >= 0 && n > pz.shown && !still.matches;
+    if (fresh) for (const i of pz.order.slice(pz.shown, n)) pz.pop.set(i, performance.now());
+    pz.shown = n;
+    if (fresh || pz.pop.size) { if (!pz.raf) pz.raf = requestAnimationFrame(frame); } else frame(performance.now());
+  }
+
+  function frame(t) {
+    const pz = puzzle;
+    if (!pz) return;
+    pz.raf = 0;
+    const g = $('.cv-art').getContext('2d');
+    g.drawImage(pz.board, 0, 0);
+    for (const i of pz.order.slice(0, pz.shown)) {
+      const [x, y, w, h] = tileRect(i);
+      const t0 = pz.pop.get(i);
+      if (t0 == null) { g.drawImage(pz.img, x * pz.img.naturalWidth / pz.w, y * pz.img.naturalHeight / pz.h, w * pz.img.naturalWidth / pz.w, h * pz.img.naturalHeight / pz.h, x, y, w, h); continue; }
+      const k = Math.min(1, (t - t0) / 700);
+      if (k >= 1) pz.pop.delete(i);
+      // ease-out-back: overshoots a touch, then settles
+      const e = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
+      const s = 0.6 + 0.4 * e;
+      g.save();
+      g.globalAlpha = Math.min(1, k * 1.6);
+      g.translate(x + w / 2, y + h / 2);
+      g.scale(s, s);
+      g.drawImage(pz.img, x * pz.img.naturalWidth / pz.w, y * pz.img.naturalHeight / pz.h, w * pz.img.naturalWidth / pz.w, h * pz.img.naturalHeight / pz.h, -w / 2, -h / 2, w, h);
+      g.restore();
+    }
+    if (pz.pop.size) pz.raf = requestAnimationFrame(frame);
+  }
 
   root.innerHTML = `
     <div class="cv-ambient" aria-hidden="true"></div>
     <div class="cv-top"><span class="cv-task"></span><span class="cv-round"></span></div>
-    <figure class="cv-frame"><img class="cv-art" alt=""></figure>
+    <figure class="cv-frame"><canvas class="cv-art" data-testid="cover-art" role="img" aria-label="A painting, revealed piece by piece"></canvas></figure>
     <div class="cv-bottom">
       <b class="cv-time" data-testid="cover-time"></b>
       <p class="cv-caption" data-testid="cover-caption"></p>
@@ -88,32 +179,36 @@ export function createCover({ api, root, getSettings, heroButton }) {
 
   async function load(f) {
     piece = null;
-    $('.cv-art').removeAttribute('src');
+    puzzle = null;
+    $('.cv-art').classList.remove('ready');
     let got = null;
     try { got = await api.art.next(); } catch { got = null; }
     if (shownFor !== f.startedAt) return; // a newer session took over while we waited
     if (got && got.src) piece = got;
     else { const study = studyFor(f.startedAt / 1000); piece = { title: study.name, artist: 'A colour study painted by Nudge', date: '', src: paintStudy(study, f.startedAt), study: true }; }
-    $('.cv-art').src = piece.src;
+    const img = new Image();
+    img.onload = () => {
+      if (shownFor !== f.startedAt) return;
+      puzzle = makePuzzle(img, f.startedAt);
+      $('.cv-art').classList.add('ready');
+      paint(current || f);
+    };
+    img.src = piece.src;
     $('.cv-ambient').style.backgroundImage = `url("${piece.src}")`;
     root.dataset.source = piece.study ? 'study' : 'museum';
-    paint(f);
   }
 
   function caption(f) {
     if (!piece) return '';
-    if (!f.finished) return 'A painting comes into focus as you work.';
+    if (!f.finished) return 'A painting comes together, piece by piece, as you work.';
     return `<span class="cv-title"></span>${piece.artist ? ' <span class="cv-by"></span>' : ''}${piece.study ? '' : '<span class="cv-credit">Art Institute of Chicago, public domain</span>'}`;
   }
 
   function paint(f) {
     const left = Math.max(0, f.endsAt - Date.now());
     const p = f.finished ? 1 : 1 - left / Math.max(1, f.endsAt - f.startedAt);
-    const st = revealStyle(p);
-    root.style.setProperty('--cv-blur', `${st.blur}px`);
-    root.style.setProperty('--cv-sat', String(st.saturate));
-    root.style.setProperty('--cv-bright', String(st.bright));
-    root.style.setProperty('--cv-scale', String(st.scale));
+    root.style.setProperty('--cv-p', String(Math.round(p * 100) / 100));
+    if (puzzle) drawPuzzle(tilesShown(p, puzzle.order.length));
     $('.cv-time').textContent = f.finished ? `${f.minutes} minutes done` : mmss(left);
     root.classList.toggle('cv-done', !!f.finished);
   }

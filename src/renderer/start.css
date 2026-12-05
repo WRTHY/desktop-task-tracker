@@ -100,3 +100,9 @@ code { font-size: .92em; background: var(--surface-2); padding: 0 4px; border-ra
 @keyframes dot-pop { from { transform: scale(.4); } to { transform: scale(1); } }
 .next .pomo-toward { margin: 8px 0 0; font-size: 13.5px; color: var(--mute); }
 .next .pomo-toward b { color: #fde68a; font-weight: 650; }
+.ai-box .ai-all { margin-top: 8px; }
+.ask-claude { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / .14); display: grid; gap: 6px; }
+.ask-claude p { margin: 0; opacity: .85; }
+.ask-claude > .chip-btn { justify-self: start; }
+.ai-paste { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end; }
+.ai-paste textarea { width: 100%; min-height: 54px; resize: vertical; font: inherit; font-size: 12.5px; }

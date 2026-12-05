@@ -85,9 +85,14 @@ Starting is the hardest part, so the Up next card is built around the first two 
 
 ### AI helper (optional)
 
-**Break it down for me** on the Up next card asks Claude for one first move you could do in under two minutes, plus up to four small next steps. **Use as first step** saves it as the project's next tiny step.
+**Break it down for me** on the Up next card (and **Break it down** on the evening card) works with no key and costs nothing:
 
-It's off until you add your own Anthropic API key under **Settings → General → AI helper**. The key is encrypted with Windows' data protection (Electron `safeStorage`) and stored as `ai-key.bin` in the data folder, never in `settings.json` or the backup. Only the project's title, its section name and its current first step are sent; nothing else leaves your machine. The evening check-in (below) sends a little more, listed there. The code is in [`src/main/ai.js`](src/main/ai.js).
+- **Starter moves:** ready first moves for the kind of project, picked from its title or section (music, fitness, writing, code, work, home). Music gets *Open the session. That's it.*, *Pick three reference tracks*, *Loop 8 bars and record one rough minute*...
+- **Ask Claude:** **Copy prompt and open Claude** copies a prompt with the project's title, section, goal and current first step, and opens a new chat on claude.ai with it filled in, on your own plan. Paste Claude's reply into the box and **Turn into steps** makes each line a step (bullets, numbering and headings are stripped). The code is in [`src/renderer/breakdown.mjs`](src/renderer/breakdown.mjs).
+
+**Use as first step** saves one as the project's next tiny step; **Save all as steps** keeps the whole list as the project's steps.
+
+With your own Anthropic API key, it asks Claude directly instead: one first move you could do in under two minutes, plus up to four small next steps. The key is optional. Add it under **Settings → General → AI helper**. The key is encrypted with Windows' data protection (Electron `safeStorage`) and stored as `ai-key.bin` in the data folder, never in `settings.json` or the backup. Only the project's title, its section name and its current first step are sent; nothing else leaves your machine. The evening check-in (below) sends a little more, listed there. The code is in [`src/main/ai.js`](src/main/ai.js).
 
 ## Evenings, rewards and the week
 
@@ -98,7 +103,7 @@ The daily and weekly loop around the work. Times, nudges and the reward menu are
 - **How did it feel?** When a session ends you can leave one line about it. That line comes back at the next evening launch, as a reminder that starting is worth it.
 - **Wind-down** (11:30 pm, optional): what moved today, one line for the week's journal (it lands on **Progress**), and tomorrow's first step for the last project you worked on. It never shows during a focus session.
 - **Weekly review** (Sunday evening, or Monday): a prompt on Up next, or **Weekly review** in the sidebar any time. **Look back** at the last 7 days, **clear** the Inbox and park projects that have been quiet three weeks or more, then **look ahead**: pick up to three focus projects and give each a first step and a time. Monday is framed as a fresh start, whatever last week looked like.
-- **Stuck:** after you pass on something three times in two weeks, Up next asks once what's in the way. **Too big** or **Not sure what's next** asks the AI helper for a smaller first move (or opens the first step to shrink it), **Boring** turns it into a 5-minute race, and **Not now** rests it for three days with no penalty. It won't ask about the same thing again for two weeks.
+- **Stuck:** after you pass on something three times in two weeks, Up next asks once what's in the way. **Too big** or **Not sure what's next** opens the first step to shrink it, with starter moves and Ask Claude underneath (or, with an API key, asks the AI helper for a smaller first move), **Boring** turns it into a 5-minute race, and **Not now** rests it for three days with no penalty. It won't ask about the same thing again for two weeks.
 - **Welcome back:** a project you dropped two weeks or more ago comes back as a **fresh start**, with no day count, and asks for the smallest way back in.
 - **Warming tray dot:** the tray icon gets a dot that turns amber, orange, then red as your quietest personal project goes 3, 7 and 14 days untouched. Hover the icon to see which one.
 - **Nudges:** quiet notifications at project time, wind-down and your if-then cues. The evening ones wait until you're at the PC, and none are sent during a focus session. Choose **Off**, **Gentle**, **Firm** or **Compare both**, which alternates by day and logs whether a session started within the hour. After two weeks the weekly review says which style gets you started more.

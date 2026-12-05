@@ -55,4 +55,11 @@ export class UpNextCard {
 
   async breakItDown() { await this.button('Break it down for me').click(); }
   aiStep(index: number) { return this.aiSteps.locator('li').nth(index); }
+
+  /** The free route inside the breakdown box: copy a prompt for Claude, then paste its reply back. */
+  get askClaude() { return this.aiSteps.getByTestId('ask-claude'); }
+  async pasteClaudeReply(text: string) {
+    await this.askClaude.getByLabel("Paste Claude's reply").fill(text);
+    await this.askClaude.getByRole('button', { name: 'Turn into steps' }).click();
+  }
 }

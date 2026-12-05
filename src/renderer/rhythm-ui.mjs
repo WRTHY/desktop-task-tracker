@@ -15,7 +15,7 @@ const ENERGY = [['low', 'Low'], ['ok', 'OK'], ['high', 'Charged']];
 /**
  * deps: api, getState, getSettings, setSetting(key, value), act(fn), load(), render(), toast(msg, undo),
  *       notInbox(items), sessionLength(), startFocus(item, minutes), aiReady(), askAi(item, section),
- *       aiHtml(item), clearAi(item), saveStep(item, text)
+ *       aiHtml(item), wireAi(el, item, section, saveStep), saveStep(item, text)
  */
 export function createRhythm(deps) {
   const { api, act, toast } = deps;
@@ -62,7 +62,7 @@ export function createRhythm(deps) {
       ${small || big ? `<p class="ev-rewards">${small ? `${EARN.small} minutes earns <b>${esc(small.label)}</b>.` : ''} ${big ? `An hour tonight earns <b>${esc(big.label)}</b>.` : ''}</p>` : ''}
       ${item ? `<div class="ev-actions">
         <button type="button" class="primary" data-ev="start">Start ${mins} min</button>
-        ${deps.aiReady() ? '<button type="button" class="secondary" data-ev="ai">Break it down</button>' : ''}
+        <button type="button" class="secondary" data-ev="ai">Break it down</button>
         <button type="button" class="ghost" data-ev="other">Something else</button>
       </div>` : ''}`;
     const day = eveningDay();
@@ -83,8 +83,7 @@ export function createRhythm(deps) {
       deps.startFocus(item, mins);
     };
     el.querySelector('[data-ev=ai]')?.addEventListener('click', () => deps.askAi(item, sec));
-    el.querySelectorAll('[data-use-step]').forEach((b) => { b.onclick = () => { deps.clearAi(item); deps.saveStep(item, b.dataset.useStep); }; });
-    el.querySelector('[data-a=aiClose]')?.addEventListener('click', () => { deps.clearAi(item); deps.render(); });
+    deps.wireAi(el, item, sec, (t) => deps.saveStep(item, t));
     el.querySelector('[data-ev=other]').onclick = async () => {
       const skipId = await api.skip(item.id);
       await deps.load();

@@ -16,6 +16,7 @@ import { createGoals } from './goals-ui.mjs';
 import { layoutBento, watchBento } from './bento.mjs';
 import { createCover } from './cover.mjs';
 import { dueLabel, linkName, dueDate, timeShort } from './task.mjs';
+import { starterSteps, buildPrompt, parsePasted, claudeUrl } from './breakdown.mjs';
 import { weekOf, addDays as shiftDay, dayPlan, weekCounts, workoutFor, weighIn, dayTitle, bodyMetrics, BODY } from './week.mjs';
 
 const api = window.tracker;
@@ -31,7 +32,7 @@ let focusMinutes = 10;     // last length you picked for a focus session
 let chosenLength = null;   // a length picked on the card wins over the energy default for that start
 let guess = null;          // optional guess (minutes) for the next session
 let aiReady = false;       // an API key is saved
-const aiResult = {};       // item id -> { first, next } | { loading } | { error }
+const aiResult = {};       // item id -> { first, next, free?, label?, fromClaude? } | { loading } | { error }
 const FOCUS_LENGTHS = [5, 10, 25];
 const GUESSES = [[15, '15m'], [30, '30m'], [60, '1h'], [120, '2h+']];
 const ENERGY = [['low', 'Low'], ['ok', 'OK'], ['high', 'Charged']];
@@ -77,7 +78,7 @@ const rhythm = createRhythm({
   goToday: () => document.querySelector('.tabs [data-tab=today]').click(),
   aiReady: () => aiReady,
   aiHtml: (item) => (aiResult[item.id] ? aiHtml(aiResult[item.id]) : ''),
-  clearAi: (item) => { delete aiResult[item.id]; },
+  wireAi: (el, item, sec, saveStep) => wireAi(el, item, sec, saveStep),
   saveStep: (item, text) => act(() => api.updateItem(item.id, { nextStep: text })),
   suggestOpts: () => opts(),
   reviewExtra: () => horizon.reviewHtml(),
@@ -486,7 +487,7 @@ function renderNext(sections, items) {
             <div class="step-inline"><input id="firstStep" maxlength="140" placeholder="${music ? 'e.g. Open the session. That&#39;s it.' : 'Something you could start in two minutes'}"><button class="btn-sm primary">Save</button></div>
             ${music ? '<button type="button" class="chip-btn" data-a="useMusic">Open the session. That&#39;s it.</button>' : ''}</form>`
         : '<button class="link" data-a="editStep">+ Add a tiny first step</button>'}
-      ${aiReady && item.kind !== 'task' ? '<button type="button" class="link ai-link" data-a="ai">Break it down for me</button>' : ''}</div>
+      ${item.kind !== 'task' ? '<button type="button" class="link ai-link" data-a="ai">Break it down for me</button>' : ''}</div>
     ${ai ? aiHtml(ai) : ''}
     ${momentum.upNextProgressHtml(item)}
     ${settings.showGuess ? `<div class="next-meter"><span class="guess" role="group" aria-label="Optional: guess how long this takes"><span>Guess</span>${GUESSES.map(([m, l]) => `<button type="button" class="chip-btn" data-guess="${m}" aria-pressed="${guess === m}">${l}</button>`).join('')}</span></div>` : ''}
@@ -518,8 +519,7 @@ function renderNext(sections, items) {
   momentum.sizeBars(el);
   if (stepEditFor === item.id) { stepEditFor = null; if (item.nextStep) editStep(); }
   el.querySelector('[data-a=ai]')?.addEventListener('click', () => askAi(item, sec));
-  el.querySelectorAll('[data-use-step]').forEach((b) => { b.onclick = () => { delete aiResult[item.id]; saveStep(b.dataset.useStep); }; });
-  el.querySelector('[data-a=aiClose]')?.addEventListener('click', () => { delete aiResult[item.id]; render(); });
+  wireAi(el, item, sec, saveStep);
   el.querySelectorAll('[data-guess]').forEach((b) => { b.onclick = () => { const m = Number(b.dataset.guess); guess = guess === m ? null : m; render(); }; });
   el.querySelector('[data-a=touch]').onclick = (e) => { if (item.kind !== 'task') askStep = item.id; touch(item, e.currentTarget); };
   el.querySelector('[data-a=start]').onclick = () => startFocus(item, mins, guess);
@@ -592,7 +592,12 @@ function renderStuck(el, item, sec) {
       await act(() => api.markStuck(item.id, why));
       if (why === 'big' || why === 'unclear') {
         if (aiReady && item.kind !== 'task') { askAi(item, sec); toast('Asking for a smaller first move.'); }
-        else { stepEditFor = item.id; render(); toast('Make the first step so small it feels silly.'); }
+        else {
+          // Free route: open the step to shrink it, with starter moves (and Ask Claude) underneath.
+          stepEditFor = item.id;
+          if (item.kind !== 'task') askAi(item, sec); else render();
+          toast('Make the first step so small it feels silly.');
+        }
       }
       if (why === 'boring') {
         chosenLength = 5;
@@ -608,11 +613,57 @@ function renderStuck(el, item, sec) {
 function aiHtml(r) {
   if (r.loading) return '<div class="ai-box" data-testid="ai-steps"><span class="ai-wait">Thinking of a first move…</span></div>';
   if (r.error) return `<div class="ai-box" data-testid="ai-steps"><span class="ai-err">${esc(r.error)}</span><button type="button" class="link" data-a="aiClose">Close</button></div>`;
-  return `<div class="ai-box" data-testid="ai-steps"><div class="ai-head"><span>Suggested steps</span><button type="button" class="link" data-a="aiClose">Close</button></div>
-    <ol>${[r.first, ...r.next].map((t, i) => `<li><span>${esc(t)}</span><button type="button" class="chip-btn" data-use-step="${esc(t)}">${i === 0 ? 'Use as first step' : 'Use'}</button></li>`).join('')}</ol></div>`;
+  const steps = [r.first, ...r.next];
+  const head = r.fromClaude ? 'From Claude' : r.free ? `Starter moves${r.label ? ` for ${r.label}` : ''}` : 'Suggested steps';
+  return `<div class="ai-box" data-testid="ai-steps"><div class="ai-head"><span>${esc(head)}</span><button type="button" class="link" data-a="aiClose">Close</button></div>
+    <ol>${steps.map((t, i) => `<li><span>${esc(t)}</span><button type="button" class="chip-btn" data-use-step="${esc(t)}">${i === 0 ? 'Use as first step' : 'Use'}</button></li>`).join('')}</ol>
+    ${steps.length > 1 ? '<button type="button" class="chip-btn ai-all" data-a="aiSaveAll">Save all as steps</button>' : ''}
+    ${r.free ? `<div class="ask-claude" data-testid="ask-claude">
+      <p>Want steps made for this exact project? Ask Claude on your own plan, at no extra cost, then paste its reply below.</p>
+      <button type="button" class="chip-btn" data-a="aiCopy">Copy prompt and open Claude</button>
+      <form class="ai-paste"><textarea rows="3" aria-label="Paste Claude's reply" placeholder="Paste Claude's reply here"></textarea><button class="btn-sm">Turn into steps</button></form>
+    </div>` : ''}</div>`;
+}
+
+/** The breakdown box's buttons, on Up next and the evening card alike. */
+function wireAi(el, item, sec, saveStep) {
+  const box = el.querySelector('[data-testid=ai-steps]');
+  if (!box) return;
+  const r = aiResult[item.id];
+  box.querySelectorAll('[data-use-step]').forEach((b) => { b.onclick = () => { delete aiResult[item.id]; saveStep(b.dataset.useStep); }; });
+  box.querySelector('[data-a=aiClose]')?.addEventListener('click', () => { delete aiResult[item.id]; render(); });
+  box.querySelector('[data-a=aiSaveAll]')?.addEventListener('click', async () => {
+    const steps = [r.first, ...r.next];
+    delete aiResult[item.id];
+    await act(async () => {
+      for (const t of steps) await api.steps.add(item.id, t);
+      await api.updateItem(item.id, { nextStep: steps[0] });
+    });
+    toast(`${steps.length} steps saved. Start with the first one.`);
+  });
+  box.querySelector('[data-a=aiCopy]')?.addEventListener('click', async () => {
+    const goal = (state.aims || []).find((a) => a.id === item.aimId);
+    const prompt = buildPrompt({ title: item.title, section: sec ? sec.name : '', nextStep: item.nextStep || '', goal: goal ? goal.title : '' });
+    try { await navigator.clipboard.writeText(prompt); } catch { /* the link below still carries it */ }
+    window.open(claudeUrl(prompt), '_blank');
+    toast('Prompt copied. If Claude opens empty, paste it in.');
+  });
+  box.querySelector('.ai-paste')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const steps = parsePasted(e.target.querySelector('textarea').value);
+    if (!steps.length) { toast("Couldn't find any steps in that. Paste Claude's list of steps."); return; }
+    aiResult[item.id] = { first: steps[0], next: steps.slice(1), fromClaude: true };
+    render();
+  });
 }
 
 async function askAi(item, sec) {
+  // No API key: the free route. Starter moves now, and Ask Claude through your own plan.
+  if (!aiReady) {
+    aiResult[item.id] = { free: true, ...starterSteps({ title: item.title, section: sec ? sec.name : '' }) };
+    render();
+    return;
+  }
   aiResult[item.id] = { loading: true };
   render();
   try {
@@ -1617,7 +1668,7 @@ $('dumpText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.c
 async function renderAi(focusKey = true) {
   const st = await api.ai.status();
   aiReady = st.hasKey;
-  $('aiState').textContent = st.hasKey ? 'A key is saved. "Break it down for me" shows on projects in Up next.' : 'No key saved yet.';
+  $('aiState').textContent = st.hasKey ? 'A key is saved. "Break it down for me" asks Claude directly.' : 'No key saved yet.';
   $('aiClear').hidden = !st.hasKey;
   $('aiKey').value = '';
   if (focusKey) $('aiKey').focus();

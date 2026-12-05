@@ -6,9 +6,11 @@ const FAKE_KEY = 'sk-ant-e2e-0000000000000000';
 test.describe('AI breakdown (Anthropic API mocked)', () => {
   test.use(withData((s) => { s.withoutStarterRoutine(); s.item('Finish the remix', { section: 'Music', nextStep: null }); }));
 
-  test('is off until a key is saved', async ({ nudge }) => {
+  test('without a key, it never calls the API (the free route is in breakdown.spec)', async ({ nudge, anthropic }) => {
     await nudge.upNext.expectSuggesting('Finish the remix');
-    await expect(nudge.upNext.button('Break it down for me')).toHaveCount(0);
+    await nudge.upNext.breakItDown();
+    await expect(nudge.upNext.askClaude).toBeVisible();
+    expect(anthropic.requests).toHaveLength(0);
     await nudge.openSettings('AI helper');
     await expect(nudge.aiHelper.state).toHaveText('No key saved yet.');
   });
@@ -63,12 +65,14 @@ test.describe('AI breakdown (Anthropic API mocked)', () => {
       await expect(nudge.upNext.aiSteps).toHaveCount(0);
     });
 
-    test('the key can be removed again', async ({ nudge }) => {
+    test('the key can be removed again, and the free route comes back', async ({ nudge, anthropic }) => {
       await nudge.openSettings('AI helper');
       await expect(nudge.aiHelper.state).toContainText('A key is saved');
       await nudge.aiHelper.root.getByRole('button', { name: 'Remove key' }).click();
       await nudge.toast.expectMessage('AI key removed');
-      await expect(nudge.upNext.button('Break it down for me')).toHaveCount(0);
+      await nudge.upNext.breakItDown();
+      await expect(nudge.upNext.askClaude).toBeVisible();
+      expect(anthropic.requests).toHaveLength(0);
     });
   });
 });

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { suggest, dayKey, inCueWindow, timeLabel, warmth, passed, PASS_MS } from '../src/renderer/scoring.mjs';
-import { streakInfo, doneToday } from '../src/renderer/pulse.mjs';
+import { streakInfo, doneToday, startStreakInfo, startDays, startStreakText } from '../src/renderer/pulse.mjs';
 
 const DAY = 86400000;
 const NOW = new Date('2026-12-02T21:30:00').getTime();
@@ -74,4 +74,27 @@ test('today counts once it has a move, and an empty today breaks nothing', () =>
 test('doneToday lists what was touched today', () => {
   const items = [{ id: 1, recentDays: [k(0)], lastTouched: NOW }, { id: 2, recentDays: [k(1)] }];
   assert.deepEqual(doneToday(items, NOW).map((i) => i.id), [1]);
+});
+
+test('the starting streak counts Starts on personal things only, with the same freezes', () => {
+  const items = [item(1, 1, null), item(2, 2, null), item(3, 3, null), item(4, 4, null)];
+  const secs = [...sections, { id: 4, name: 'Inbox' }];
+  const on = (id, days) => days.map((d) => ({ itemId: id, day: dayKey(ago(d)) }));
+  // Work every day; music 3, 2 and 1 days ago; something in the Inbox today.
+  const starts = [...on(1, [0, 1, 2, 3, 4, 5]), ...on(3, [3, 2, 1]), ...on(4, [0])];
+  assert.deepEqual([...startDays(starts, items, secs)].sort(), [3, 2, 1].map((d) => dayKey(ago(d))).sort(), 'work and the Inbox never count');
+  const st = startStreakInfo(starts, items, secs, NOW);
+  assert.equal(st.days, 3);
+  assert.equal(st.today, false, 'today is still open, and that breaks nothing');
+  assert.equal(startStreakText(st), '3 days of starting');
+  const today = startStreakInfo([...starts, ...on(2, [0])], items, secs, NOW);
+  assert.equal(today.days, 4);
+  assert.equal(today.today, true);
+  assert.equal(startStreakText({ days: 1 }), '1 day of starting');
+  assert.equal(startStreakText({ days: 0 }), null, 'nothing to show before the first start');
+  // Eight days in a row earn a freeze, which then covers a missed day.
+  const run = on(2, [10, 9, 8, 7, 6, 5, 4, 3, 1]);
+  const frz = startStreakInfo(run, items, secs, NOW);
+  assert.equal(frz.days, 9);
+  assert.deepEqual(frz.frozen, [dayKey(ago(2))]);
 });

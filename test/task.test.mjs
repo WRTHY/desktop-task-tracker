@@ -21,9 +21,9 @@ test('times read the short way', () => {
 
 test('the collapsed card says when, and how urgent', () => {
   assert.deepEqual(pick(dueLabel('2026-12-03T17:00', NOW)), ['Today 5 PM', 'soon']);
-  assert.deepEqual(pick(dueLabel('2026-12-03T09:00', NOW)), ['Today 9 AM', 'overdue']);
+  assert.deepEqual(pick(dueLabel('2026-12-03T09:00', NOW)), ['from today 9 AM', 'overdue']);
   assert.deepEqual(pick(dueLabel('2026-12-04T09:00', NOW)), ['Tomorrow 9 AM', 'soon']);
-  assert.deepEqual(pick(dueLabel('2026-12-02T12:00', NOW)), ['Yesterday 12 PM', 'overdue']);
+  assert.deepEqual(pick(dueLabel('2026-12-02T12:00', NOW)), ['from yesterday 12 PM', 'overdue']);
   assert.deepEqual(pick(dueLabel('2026-12-07T06:00', NOW)), ['Mon 6 AM', 'week']);
   assert.deepEqual(pick(dueLabel('2026-12-20T06:00', NOW)), ['Dec 20', 'later']);
   assert.deepEqual(pick(dueLabel('2027-01-20T06:00', NOW)), ['Jan 20, 2027', 'later']);

@@ -103,4 +103,21 @@ test.describe('next-up strip, nothing to pick', () => {
       await expect(strip.badge).toBeHidden();
     });
   });
+
+  test.describe('with a starting streak', () => {
+    test.use(withData((s) => {
+      s.withoutStarterRoutine();
+      s.startOn(s.item('Finish the chorus', { section: 'Music', nextStep: 'Open the session' }), [2, 1]);
+    }));
+
+    test('shows the starting streak, lit once today counts', async ({ app }) => {
+      const strip = await Strip.find(app);
+      await expect(strip.startStreak).toHaveText('2d');
+      await expect(strip.startStreak).toHaveAttribute('data-today', 'false');
+      await strip.button('Start a focus session on Finish the chorus').click();
+      await strip.button('Stop').click();
+      await expect(strip.startStreak).toHaveText('3d');
+      await expect(strip.startStreak).toHaveAttribute('data-today', 'true');
+    });
+  });
 });

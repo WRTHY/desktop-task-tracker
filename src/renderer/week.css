@@ -38,7 +38,7 @@
 
 .day-task { display: grid; grid-template-columns: minmax(52px, max-content) minmax(0, 1fr) 26px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--glass-ring, var(--line)); }
 .day-time { font-size: 12px; font-weight: 600; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.day-task.late .day-time { color: var(--stale); }
+.day-task.late .day-time { color: var(--mute); } /* carried over from an earlier day: calm, never red */
 .day-task .title { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .day-task .title:hover { color: var(--accent-text); }
 .start-sq.sm { width: 26px; height: 26px; border-radius: 7px; }

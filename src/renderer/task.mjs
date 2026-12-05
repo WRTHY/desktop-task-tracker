@@ -23,7 +23,7 @@ export function timeShort(d) {
 
 /**
  * How a due date reads on a collapsed card, and how urgent it is:
- * 'overdue' (passed), 'soon' (within a day), 'week' (within 7 days) or 'later'.
+ * 'overdue' (passed, and read as "from yesterday 3 PM"), 'soon' (within a day), 'week' (within 7 days) or 'later'.
  */
 export function dueLabel(due, now = Date.now()) {
   const d = dueDate(due);
@@ -37,7 +37,8 @@ export function dueLabel(due, now = Date.now()) {
     : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
   const ms = d.getTime() - now;
   const state = ms < 0 ? 'overdue' : ms < DAY ? 'soon' : days < 7 ? 'week' : 'later';
-  return { text, state, full: d.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) };
+  // A passed due date is carried forward, like a routine's "from Mon": no red, no "overdue".
+  return { text: state === 'overdue' ? `from ${text.replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}` : text, state, full: d.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) };
 }
 
 /** A short name for what Start opens: the site for a link, else the file or folder name. */

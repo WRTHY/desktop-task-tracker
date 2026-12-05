@@ -146,7 +146,7 @@ test.describe('stuck', () => {
 
   test('after three passes, asks what is in the way; Not now rests it for a few days', async ({ nudge }) => {
     await expect(nudge.upNext.title).toHaveText('Finish the song');
-    await expect(nudge.upNext.reason).toHaveText("You've passed on this a few times. What's in the way?");
+    await expect(nudge.upNext.reason).toHaveText('This one keeps sliding, which happens. What would make it easier?');
     await nudge.upNext.button('Not now').click();
     await nudge.toast.expectMessage('Finish the song is resting for 3 days. No penalty.');
     await nudge.upNext.expectSuggesting('Website');

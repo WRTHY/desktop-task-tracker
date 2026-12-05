@@ -60,7 +60,8 @@ test.describe('Start opens the work', () => {
     await field.press('Tab');
     await expect(nudge.sections.startButton('Finish the song')).toHaveAttribute('title', /opens notion\.so/);
     await nudge.sections.start('Finish the song');
-    await nudge.toast.expectMessage('Started Finish the song: opening notion.so');
+    // The first personal start of the day: the starting streak's moment comes with it.
+    await nudge.toast.expectMessage("Day 1 of starting. The hard part's done. Opening notion.so");
     await expect(nudge.sections.meter('Finish the song').getByRole('radio', { checked: true })).toHaveText('Ongoing');
     await expect.poll(() => app.evaluate(() => (globalThis as any).openedUrls)).toEqual(['https://www.notion.so/song-notes']);
     await expect(nudge.upNext.clock).toBeHidden();

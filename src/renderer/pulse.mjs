@@ -1,6 +1,7 @@
 // Numbers for the at-a-glance dashboard under Up next: streak, this week's coverage,
 // section health and the momentum chart. Pure functions so they can be tested.
 import { dayKey, daysSince, sectionQuiet, isRecurring } from './scoring.mjs';
+import { isWorkSection } from './rhythm.mjs';
 
 const DAY = 86400000;
 
@@ -35,7 +36,11 @@ export const FREEZE_MAX = 2;
  * Returns { days, freezes, frozen: [YYYY-MM-DD...], earnIn } where earnIn is active days until the next freeze.
  */
 export function streakInfo(items, now = Date.now()) {
-  const active = new Set(items.flatMap((i) => i.recentDays || []));
+  return runInfo(new Set(items.flatMap((i) => i.recentDays || [])), now);
+}
+
+/** The streak walk behind streakInfo, for any set of active days (YYYY-MM-DD). */
+function runInfo(active, now) {
   const today = dayKey(now);
   const sorted = [...active].filter((d) => d < today).sort();
   let days = 0, freezes = 0, sinceEarn = 0;
@@ -59,6 +64,34 @@ export function streakInfo(items, now = Date.now()) {
     if (sinceEarn >= FREEZE_EVERY) { sinceEarn = 0; freezes = Math.min(FREEZE_MAX, freezes + 1); }
   }
   return { days, freezes, frozen, earnIn: FREEZE_EVERY - sinceEarn };
+}
+
+/**
+ * Days you pressed Start on something personal: anything outside a work section and the Inbox.
+ * `starts` is [{ itemId, day }] (see the snapshot). Starting is the hard part, so it's what this counts.
+ */
+export function startDays(starts = [], items = [], sections = []) {
+  const secById = new Map(sections.map((s) => [s.id, s]));
+  const personal = new Set(items.filter((i) => {
+    const sec = secById.get(i.sectionId);
+    return sec && sec.name !== 'Inbox' && !isWorkSection(sec);
+  }).map((i) => i.id));
+  return new Set(starts.filter((s) => personal.has(s.itemId)).map((s) => s.day));
+}
+
+/**
+ * The starting streak: days in a row with a Start on something personal, with the same freezes as
+ * the streak (one every 7 days, up to 2). Adds `today`: whether today already counts.
+ */
+export function startStreakInfo(starts, items, sections, now = Date.now()) {
+  const active = startDays(starts, items, sections);
+  return { ...runInfo(active, now), today: active.has(dayKey(now)) };
+}
+
+/** The line Today and the strip show for the starting streak, or null before the first start. */
+export function startStreakText(info) {
+  if (!info || !info.days) return null;
+  return `${info.days} ${info.days === 1 ? 'day' : 'days'} of starting`;
 }
 
 /** What got done today: items touched today, finished one-offs included. */

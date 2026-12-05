@@ -708,6 +708,7 @@ function registerIpc() {
   handle('timer:start', (itemId, title, minutes, guessMin, round) => {
     const touchedToday = db.touchesFor(itemId).some((t) => t.day === localDay(Date.now()));
     if (!touchedToday) db.touch(itemId);
+    db.logStart(itemId); // the starting streak
     if (sessionId) db.endSession(sessionId);
     // No length given (the strip): 5 minutes on a low-energy day, else your usual length.
     const s = readSettings();

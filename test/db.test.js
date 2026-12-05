@@ -353,7 +353,8 @@ test('upgrading folds the starter mix template into the routine, keeping its his
   old.run('ALTER TABLE items DROP COLUMN due');
   old.run('ALTER TABLE items DROP COLUMN aim_id');
   old.run('DROP TABLE aims');
-  for (const t of SYNC_ID_TABLES.filter((x) => x !== 'aims')) { old.run(`DROP INDEX ${t}_gid`); old.run(`ALTER TABLE ${t} DROP COLUMN gid`); }
+  old.run('DROP TABLE starts');
+  for (const t of SYNC_ID_TABLES.filter((x) => !['aims', 'starts'].includes(x))) { old.run(`DROP INDEX ${t}_gid`); old.run(`ALTER TABLE ${t} DROP COLUMN gid`); }
   old.run('DROP TABLE sync_state; DROP TABLE sync_shadow; DROP TABLE sync_meta;');
   old.run('PRAGMA user_version = 11');
   fs.writeFileSync(file, Buffer.from(old.export()));
@@ -519,6 +520,7 @@ test('upgrading gives the Monday mix its real steps and 6:00 AM, unless you chan
     old.run('ALTER TABLE items DROP COLUMN due');
     old.run('ALTER TABLE items DROP COLUMN aim_id');
     old.run('DROP TABLE aims');
+    old.run('DROP TABLE starts');
     old.run('PRAGMA user_version = 14');
     fs.writeFileSync(file, Buffer.from(old.export()));
     const db = await openDatabase(file);
@@ -555,4 +557,43 @@ test('goals: cards break one down; deleting a goal keeps its cards, and undo tie
   assert.equal(find(db, art).aimId, ep);
   assert.equal(find(db, song).aimId, ep);
   assert.throws(() => db.addAim({ title: '  ' }));
+});
+
+test('starting streak: every Start is logged, a repeating card\'s too, and undo takes it back', async () => {
+  const db = await openDatabase(tmpFile());
+  const music = db.snapshot().sections.find((x) => x.name === 'Music').id;
+  const song = db.addItem({ sectionId: music, title: 'Finish the chorus' });
+  const mm = db.snapshot().items.find((i) => i.title === 'Record a MM').id;
+  const first = db.startItem(song);
+  db.startItem(song);
+  const routine = db.startItem(mm);
+  assert.equal(routine.touchId, null, 'starting a routine does not tick it off');
+  assert.ok(routine.startId, 'but it counts as a start');
+  const starts = db.snapshot().starts;
+  assert.deepEqual(starts.map((x) => x.itemId).sort(), [song, mm].sort(), 'one row per item and day');
+  db.unstartItem(mm, routine);
+  assert.deepEqual(db.snapshot().starts.map((x) => x.itemId), [song]);
+  db.unstartItem(song, first);
+  assert.deepEqual(db.snapshot().starts.map((x) => x.itemId), [song], 'the second start of the day is still there');
+  const id = db.logStart(song);
+  assert.ok(id > 0);
+});
+
+test('migration 18 fills the starting streak in from past focus sessions', async () => {
+  const SQL = await require('sql.js')();
+  const file = tmpFile();
+  const first = await openDatabase(file);
+  const music = first.snapshot().sections.find((x) => x.name === 'Music').id;
+  const song = first.addItem({ sectionId: music, title: 'Song 1' });
+  first.close();
+  const old = new SQL.Database(fs.readFileSync(file));
+  const yesterday = Date.now() - 86400000;
+  old.run('INSERT INTO sessions (item_id, started_at, ended_at, planned_min, gid) VALUES (?, ?, ?, 10, ?)', [song, yesterday, yesterday + 600000, 'g-1']);
+  old.run('INSERT INTO sessions (item_id, started_at, ended_at, planned_min) VALUES (NULL, ?, ?, 10)', [yesterday, yesterday + 600000]);
+  old.run('DROP TABLE starts');
+  old.run('PRAGMA user_version = 17');
+  fs.writeFileSync(file, Buffer.from(old.export()));
+  const db = await openDatabase(file);
+  assert.deepEqual(db.snapshot().starts.map((x) => x.itemId), [song], 'a session with no item is skipped');
+  db.close();
 });

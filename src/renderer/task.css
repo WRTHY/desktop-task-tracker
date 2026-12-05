@@ -13,7 +13,7 @@
   padding: 2px 8px; border-radius: 99px;
 }
 .row[data-due="soon"] .due-chip { color: var(--accent-text); background: var(--accent-soft); }
-.row[data-due="overdue"] .due-chip { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, transparent); }
+.row[data-due="overdue"] .due-chip { color: var(--ink-2, var(--ink)); background: var(--surface-2); } /* carried over: calm, never red */
 
 .start-sq {
   width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; cursor: pointer;
@@ -54,7 +54,7 @@
 /* A repeating card: when it comes round instead of a due date, a tick for this time instead of the status. */
 .row.task-card.routine-card { grid-template-columns: 16px 0 minmax(0, 1fr) auto 30px 30px; }
 .due-chip.cadence { color: var(--mute); }
-.row.routine-card[data-due="overdue"] .due-chip.cadence { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, transparent); }
+.row.routine-card[data-due="overdue"] .due-chip.cadence { color: var(--ink-2, var(--ink)); background: var(--surface-2); }
 .row.routine-card .row-step { display: block; color: var(--mute); font-size: 12px; margin-top: 2px; font-weight: 400; }
 .task-edit .fld-hint { font-style: normal; font-weight: 500; opacity: .8; margin-left: 4px; }
 .task-edit .days { margin: 0; }

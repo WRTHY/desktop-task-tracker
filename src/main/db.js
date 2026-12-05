@@ -7,7 +7,7 @@ const initSqlJs = require('sql.js');
 
 /** Tables whose rows have a local number id; sync gives each row a global id (gid) too. */
 const SYNC_ID_TABLES_V14 = ['sections', 'templates', 'items', 'metrics', 'rewards', 'sessions', 'touches', 'entries', 'skips', 'earned', 'nudges', 'stuck', 'steps', 'goals'];
-const SYNC_ID_TABLES = [...SYNC_ID_TABLES_V14, 'aims']; // aims (17) is born with its gid
+const SYNC_ID_TABLES = [...SYNC_ID_TABLES_V14, 'aims', 'starts']; // aims (17) and starts (18) are born with their gid
 
 const MIGRATIONS = [
   `CREATE TABLE sections (
@@ -225,6 +225,18 @@ const MIGRATIONS = [
    );
    CREATE UNIQUE INDEX aims_gid ON aims(gid);
    ALTER TABLE items ADD COLUMN aim_id INTEGER;`,
+  // 18: the starting streak (2026-12-05). A start is pressing Start: a card's square Start, or a focus
+  // session from Up next, the evening launch or the strip. Starting is the win, so it's counted on its own,
+  // apart from touches (a repeating card's touch would tick it off). History comes from past sessions.
+  `CREATE TABLE starts (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     item_id INTEGER REFERENCES items(id) ON DELETE CASCADE,
+     day TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     gid TEXT
+   );
+   CREATE UNIQUE INDEX starts_gid ON starts(gid);
+   CREATE INDEX starts_day ON starts(day);`,
 ];
 
 /** The weekly mix's steps, in order, and when it comes out. */
@@ -435,6 +447,13 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
           if (!mm.cueTime) run('UPDATE items SET cue_time = ? WHERE id = ?', [MIX_TIME, mm.id]);
         }
       }
+      if (version < 18) {
+        // Every past focus session was a start. A synced session gives its start a matching global id,
+        // so two PCs that both fill this in end up with one row each, not two.
+        for (const x of all('SELECT item_id AS itemId, started_at AS at, gid FROM sessions WHERE item_id IS NOT NULL')) {
+          run('INSERT OR IGNORE INTO starts (item_id, day, at, gid) VALUES (?, ?, ?, ?)', [x.itemId, localDay(x.at), x.at, x.gid ? `start:${x.gid}` : null]);
+        }
+      }
     });
   }
 
@@ -514,7 +533,8 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
                          FROM steps ORDER BY item_id, position, id`);
       const aims = all(`SELECT id, kind, title, notes, target, position, done_at AS doneAt, created_at AS createdAt
                         FROM aims ORDER BY kind, done_at IS NOT NULL, position, created_at, gid, id`);
-      return { sections, items, energy, sessions, steps, aims, templates: api.templates(), rhythm: api.rhythm(), momentum: api.momentum() };
+      const starts = all('SELECT DISTINCT item_id AS itemId, day FROM starts WHERE at > ? AND item_id IS NOT NULL ORDER BY day', [now() - 200 * 86400000]);
+      return { sections, items, energy, sessions, steps, aims, starts, templates: api.templates(), rhythm: api.rhythm(), momentum: api.momentum() };
     },
 
     /* ---------- Phase 3: momentum ---------- */
@@ -995,12 +1015,24 @@ async function openDatabase(file, { wasmPath, now = () => Date.now() } = {}) {
           run('INSERT INTO touches (item_id, day, at) VALUES (?, ?, ?)', [id, localDay(t), t]);
           touchId = lastId();
         }
-        return { stage: before.stage ?? null, stageAt: before.stageAt ?? null, touchId };
+        // Every Start counts toward the starting streak, a repeating card's too.
+        run('INSERT INTO starts (item_id, day, at) VALUES (?, ?, ?)', [id, localDay(t), t]);
+        const startId = lastId();
+        return { stage: before.stage ?? null, stageAt: before.stageAt ?? null, touchId, startId };
+      });
+    },
+    /** Count a press of Start on an item (see migration 18). Returns the start's id, for undo. */
+    logStart(itemId) {
+      return tx(() => {
+        const t = now();
+        run('INSERT INTO starts (item_id, day, at) VALUES (?, ?, ?)', [itemId ?? null, localDay(t), t]);
+        return lastId();
       });
     },
     /** Undo for startItem. */
     unstartItem(id, before = {}) {
       tx(() => {
+        if (before.startId) run('DELETE FROM starts WHERE id = ? AND item_id = ?', [before.startId, id]);
         run('UPDATE items SET stage = ?, stage_at = ? WHERE id = ?', [['new', 'ongoing'].includes(before.stage) ? before.stage : null, numOrNull(before.stageAt), id]);
         if (before.touchId) run('DELETE FROM touches WHERE id = ? AND item_id = ?', [before.touchId, id]);
       });

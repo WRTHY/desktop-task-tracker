@@ -18,6 +18,7 @@ export interface NudgeDb {
   addItem(item: { sectionId: number; title: string; kind?: 'project' | 'task'; priority?: number; repeatDays?: number[] | null }): number;
   updateItem(id: number, fields: Record<string, unknown>): void;
   touch(id: number): number;
+  logStart(id: number): number;
   deleteItem(id: number): void;
   addMetric(m: Record<string, unknown>): number;
   logEntry(metricId: number, value: number, day: string, note?: string): number;
@@ -105,6 +106,14 @@ export class Seeder {
   touchOn(id: number, daysAgo: number[]) {
     const keep = this.clock;
     for (const d of daysAgo) { this.on(d); this.db.touch(id); }
+    this.clock = keep;
+    return this;
+  }
+
+  /** Press Start on `id` on each of these days (counted back from today): the starting streak. */
+  startOn(id: number, daysAgo: number[]) {
+    const keep = this.clock;
+    for (const d of daysAgo) { this.on(d); this.db.logStart(id); }
     this.clock = keep;
     return this;
   }

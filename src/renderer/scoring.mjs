@@ -151,7 +151,7 @@ export function suggest(items, sections, now = Date.now(), opts = {}) {
 export function reason(item, quiet, names, now = Date.now(), { energy = null, learned = null } = {}) {
   if (inCueWindow(item, now)) return `It's ${timeLabel(item.cueTime)}: the time you picked for this${item.cue ? ` (${item.cue})` : ''}.`;
   const due = dueBoost(item, now) ? dueLabel(item.due, now) : null;
-  if (due) return due.state === 'overdue' ? `Overdue since ${due.text.replace(/^(Today|Yesterday|Tomorrow)/, (w) => w.toLowerCase())}.` : `Due ${due.text.replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}.`;
+  if (due) return due.state === 'overdue' ? `Carried over ${due.text}. Still here when you're ready.` : `Due ${due.text.replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}.`;
   if (isFocus(item, now)) return `One of this week's focus projects.${item.nextStep ? '' : ' Give it a first step.'}`;
   if (energy === 'low' && item.nextStep) return 'Low energy, so here is one with a small first step ready.';
   if (energy === 'low' && item.kind === 'task') return 'Low energy, so here is a small one.';

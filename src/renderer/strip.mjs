@@ -1,6 +1,7 @@
 // The slim always-on-top strip: just the one next pick (or the running 10-minute timer).
 import { suggest, daysSince, freshness, checklist } from './scoring.mjs';
 import { suggestOptions } from './momentum.mjs';
+import { startStreakInfo } from './pulse.mjs';
 
 const api = window.tracker;
 const $ = (id) => document.getElementById(id);
@@ -66,11 +67,24 @@ function render() {
       + `<button data-a="hide" title="Hide strip (turn it back on from the tray)" aria-label="Hide strip">${ICON.close}</button>`;
     void d;
   }
+  renderStartStreak();
   const badge = $('badge');
   badge.hidden = !openRoutines;
   badge.className = 'badge warn';
   badge.textContent = openRoutines ? `${openRoutines} routine${openRoutines > 1 ? 's' : ''}` : '';
   badge.title = 'Routines due. Open the app to tick them off.';
+}
+
+/** The starting streak beside the pick: days in a row you pressed Start on something personal. */
+function renderStartStreak() {
+  const el = $('startStreak');
+  const st = startStreakInfo(state.starts || [], state.items, state.sections);
+  el.hidden = !st.days;
+  el.dataset.today = String(st.today);
+  el.textContent = `${st.days}d`;
+  el.title = st.today
+    ? `${st.days} ${st.days === 1 ? 'day' : 'days'} of starting. Today counts.`
+    : `${st.days} ${st.days === 1 ? 'day' : 'days'} of starting. Press Start on something personal to keep it going.`;
 }
 
 function tick() {

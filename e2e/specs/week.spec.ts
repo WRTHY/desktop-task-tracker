@@ -25,7 +25,7 @@ test.describe('the week bar', () => {
     await expect(bar.getByRole('button', { pressed: true })).toHaveAttribute('data-day', dayKey(Date.now()));
     const day = nudge.page.getByTestId('routines');
     await expect(day.getByTestId('day-title')).toContainText('Today');
-    await expect(day.getByTestId('day-task')).toHaveText([/Yesterday 9 AM\s*Write regression plan/, /11 PM\s*Fix flaky login test/]);
+    await expect(day.getByTestId('day-task')).toHaveText([/from yesterday 9 AM\s*Write regression plan/, /11 PM\s*Fix flaky login test/]);
   });
 
   test('another week is one click away, and its days show what falls on them', async ({ nudge }) => {

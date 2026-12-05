@@ -7,12 +7,14 @@ export class Strip {
   readonly title: Locator;
   readonly clock: Locator;
   readonly badge: Locator;
+  readonly startStreak: Locator;
   constructor(readonly page: Page) {
     this.root = page.getByTestId('next-up-strip');
     this.label = page.locator('#label');
     this.title = page.locator('#title');
     this.clock = page.locator('#clock');
     this.badge = page.locator('#badge');
+    this.startStreak = page.getByTestId('strip-start-streak');
   }
   static async find(app: ElectronApplication) {
     const isStrip = (p: Page) => p.url().endsWith('/renderer/strip.html');

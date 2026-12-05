@@ -1,6 +1,6 @@
 import { suggest, sectionQuiet, daysSince, dayKey, freshness, checklist, isRecurring, repeatLabel, routineStatus, repeatDays, WEEKDAY_SHORT, timeLabel, isFocus } from './scoring.mjs';
 import { createLife } from './life.mjs';
-import { dailyMoves, streakInfo, doneToday, weekCoverage, sectionHealth, areaPaths, greeting, weekBars, sectionMomentum } from './pulse.mjs';
+import { dailyMoves, streakInfo, startStreakInfo, startStreakText, startDays, doneToday, weekCoverage, sectionHealth, areaPaths, greeting, weekBars, sectionMomentum } from './pulse.mjs';
 import { sectionRows, doneRows, rowState, isManual, moveId } from './order.mjs';
 import { createSortable } from './sortable.mjs';
 import { parseSmart, guessSection, completions, suggestedTasks, parseLog } from './smart.mjs';
@@ -8,7 +8,7 @@ import { createRhythm } from './rhythm-ui.mjs';
 import { createOnboarding } from './onboarding.mjs';
 import { matchTemplate, describeTemplate, templateWeek } from './templates.mjs';
 import { createTemplatesUi } from './templates-ui.mjs';
-import { isStuck, isWelcomeBack, STUCK_REASONS, NOT_NOW_DAYS, bigDayProgress, roundsDone } from './rhythm.mjs';
+import { isStuck, isWelcomeBack, STUCK_REASONS, NOT_NOW_DAYS, bigDayProgress, roundsDone, lastFelt, isWorkSection } from './rhythm.mjs';
 import { createMomentum } from './momentum-ui.mjs';
 import { suggestOptions, momentumSettings } from './momentum.mjs';
 import { createHorizon } from './horizon-ui.mjs';
@@ -177,11 +177,10 @@ function render() {
   const today = dayKey();
   const moved = items.filter((i) => daysSince(i.lastTouched) === 0).length;
   document.querySelector('.top h1').textContent = greeting();
-  // The streak lives here on Today; its full tile (with freezes and the last 7 days) is on Progress.
-  const run = streakInfo(notInbox(items)).days;
+  // The starting streak lives here on Today (and on the strip); its tile, with freezes, is on Progress.
   $('todayLine').textContent = [
     new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }),
-    run ? `${run}-day streak` : null,
+    startStreakText(startInfo()),
     moved ? `${moved} moved today` : 'nothing moved yet',
   ].filter(Boolean).join(' · ');
 
@@ -223,12 +222,42 @@ function renderPulse(sections, items) {
       <b>${run}<small>${run === 1 ? ' day' : ' days'}</small></b>
       <span class="segs" data-testid="streak-days" aria-label="Days with something moved, last 7">${week.map((n, i) => `<i class="${n ? 'on' : frozen.has(last7[i]) ? 'frz' : ''}${i === 6 ? ' today' : ''}"${frozen.has(last7[i]) ? ' title="Covered by a streak freeze"' : ''}></i>`).join('')}</span>
     </div>
+    ${startTileHtml()}
     <div class="tile tile-ring" data-testid="week-coverage">
       <span class="ring" role="img" aria-label="${cov.pct}% of your projects moved this week"><b>${cov.pct}<small>%</small></b></span>
       <span class="ring-text"><span class="tile-label">This week</span><span class="tile-sub">${cov.moved} of ${cov.total} moved</span></span>
     </div>
     </div>`;
   el.querySelector('.ring').style.setProperty('--p', String(cov.pct));
+}
+
+/** The starting streak: days in a row you pressed Start on something outside work. */
+function startInfo() {
+  return startStreakInfo(state.starts || [], state.items, state.sections);
+}
+
+/** Progress's starting-streak tile, beside the streak: the last 7 days, and freezes like the streak's. */
+function startTileHtml() {
+  const st = startInfo();
+  const frozen = new Set(st.frozen);
+  const personal = startDays(state.starts || [], state.items, state.sections);
+  const last7 = Array.from({ length: 7 }, (_, k) => dayKey(Date.now() - (6 - k) * 86400000));
+  return `<div class="tile tile-streak" data-testid="start-streak">
+      <span class="tile-head"><span class="tile-label">Starting streak</span><span class="freeze" data-testid="start-streak-freezes" title="Days in a row you pressed Start on something outside work. Freezes work like the streak's: one every 7 days, up to 2." aria-label="${st.freezes} streak freezes">${FREEZE_ICON}${st.freezes}</span></span>
+      <b data-testid="start-streak-count">${st.days}<small>${st.days === 1 ? ' day' : ' days'}</small></b>
+      <span class="segs" aria-label="Days you started something personal, last 7">${last7.map((d, i) => `<i class="${personal.has(d) ? 'on' : frozen.has(d) ? 'frz' : ''}${i === 6 ? ' today' : ''}"${frozen.has(d) ? ' title="Covered by a streak freeze"' : ''}></i>`).join('')}</span>
+    </div>`;
+}
+
+/**
+ * Pressing Start is the win: the first Start on something personal today gets its own moment,
+ * the same minute, not ten minutes later. Returns the toast line, or null.
+ */
+function startWinLine(wasCounted) {
+  if (wasCounted) return null;
+  const st = startInfo();
+  if (!st.today) return null;
+  return `Day ${st.days} of starting. The hard part's done.`;
 }
 
 /** Progress: the 14-day momentum chart (it used to sit on Today). */
@@ -479,6 +508,7 @@ function renderNext(sections, items) {
     <p class="next-title"></p>
     <p class="next-why"></p>
     ${cueLine}
+    ${feltHtml(item, sec)}
     <div class="step${needsStep ? ' ask' : ''}" data-step>${item.nextStep
       ? `<span class="step-label">Start with</span><span class="step-text"></span>${cur ? '<button class="link" data-a="tickStep" aria-label="Tick off this step">Done</button>' : ''}<button class="link" data-a="editStep">Change</button>`
       : needsStep
@@ -542,12 +572,23 @@ $('next').addEventListener('click', (e) => {
   if (on !== !!settings.pomodoro) saveGeneral('pomodoro', on);
 });
 
+/**
+ * Your own words on how a session on this felt, played back when you're about to start, so the
+ * good part is in view before the hard part. Personal projects only: it's there for the ones that slip.
+ */
+function feltHtml(item, sec) {
+  if (!item || isWorkSection(sec)) return '';
+  const felt = lastFelt(item, state.sessions || [], state.items);
+  return felt ? `<p class="ev-felt" data-testid="felt-replay">Last time you wrote: <q>${esc(felt)}</q></p>` : '';
+}
+
 /** Started from its card: the link is open, so offer the timer while the start is fresh. */
 function renderPrimed(el, item) {
   const mins = sessionLength();
   el.className = 'next primed fresh';
   el.innerHTML = `<div class="next-label"><span>You started it</span><span class="chip">Ongoing</span></div>
     <p class="next-title"></p>
+    ${feltHtml(item, state.sections.find((x) => x.id === item.sectionId))}
     <p class="next-why">${settings.pomodoro ? 'One round of 25, then a break. Stopping early still counts.' : `Give it ${mins} minutes. Stopping early still counts.`}</p>
     <div class="next-actions">
       <button class="primary" data-a="primedGo">${settings.pomodoro ? 'Start round 1 · 25 min' : `Focus ${mins} min`}</button>
@@ -564,8 +605,11 @@ async function startFocus(item, mins, g = null) {
   guess = null;
   chosenLength = null;
   primed = null;
+  const counted = startInfo().today;
   focus = await api.timer.start(item.id, item.title, mins, g);
   await load();
+  const win = startWinLine(counted);
+  if (win) { momentum.celebrate('session'); toast(win); }
   momentum.beginCheckIn(item, mins);
 }
 
@@ -574,7 +618,7 @@ function renderStuck(el, item, sec) {
   el.className = 'next stuck';
   el.innerHTML = `<div class="next-label"><span>Up next</span><span class="chip"></span></div>
     <p class="next-title"></p>
-    <p class="next-why">You've passed on this a few times. What's in the way?</p>
+    <p class="next-why">This one keeps sliding, which happens. What would make it easier?</p>
     <div class="stuck-why" role="group" aria-label="What's in the way">${STUCK_REASONS.map(([k, l]) => `<button type="button" class="chip-btn" data-stuck="${k}">${esc(l)}</button>`).join('')}</div>
     <div class="next-actions"><button type="button" class="ghost" data-stuck="dismissed">Show it anyway</button></div>`;
   el.querySelector('.chip').textContent = sec ? sec.name : '';
@@ -799,12 +843,13 @@ function renderSections(sections, items) {
     const done = doneRows(items, s.id);
     const manual = isManual(items, s.id);
     const q = quiet[s.id];
-    const meta = q == null ? '' : q === 0 ? 'active today' : `quiet ${q}d`;
+    // A quiet section shows it by colour (and in the tooltip), not a day count that reads like a score.
+    const meta = q == null ? '' : q === 0 ? 'active today' : ' ';
     const head = renaming === s.id
       ? `<h2><input data-rename="${s.id}" value="${esc(s.name)}" aria-label="Section name"></h2>`
       : `<h2>${esc(s.name)}</h2>`;
     return `<section class="section" data-testid="section" data-section="${s.id}">
-      <div class="section-head">${renaming === s.id ? '' : grip(`Drag to reorder ${esc(s.name)}`)}${head}<span class="meta" data-testid="section-health" data-s="${health[s.id]?.status || ''}" title="${esc(health[s.id]?.text || '')}">${meta || esc(health[s.id]?.text || '')}</span>
+      <div class="section-head">${renaming === s.id ? '' : grip(`Drag to reorder ${esc(s.name)}`)}${head}<span class="meta" data-testid="section-health" data-s="${health[s.id]?.status || ''}" title="${esc(health[s.id]?.text || '')}">${meta.trim() || (q == null ? esc(health[s.id]?.text || '') : '')}</span>
         ${manual ? '<button class="icon-btn" data-sa="autoOrder" title="Back to stalest first" aria-label="Sort stalest first"><svg viewBox="0 0 24 24"><path d="M7 4v13.2l-2.6-2.6L3 16l5 5 5-5-1.4-1.4L9 17.2V4zm7 2h7v2h-7zm0 5h5v2h-5zm0 5h3v2h-3z"/></svg></button>' : ''}
         <button class="icon-btn" data-sa="rename" title="Rename" aria-label="Rename section"><svg viewBox="0 0 24 24"><path d="M4 17.5V20h2.5L17 9.5 14.5 7zM19.7 6.8a1 1 0 0 0 0-1.4l-1.1-1.1a1 1 0 0 0-1.4 0l-1 1 2.5 2.5z"/></svg></button>
       </div>
@@ -894,7 +939,7 @@ function rowHtml(i, sections) {
   let h = `<div class="row task-card${open ? ' open' : ''}" data-testid="item-row" data-id="${i.id}" data-f="${freshness(i)}"${due ? ` data-due="${due.state}"` : ''}${marks ? ` data-marks="${marks}"` : ''}>
     ${grip(`Drag to reorder ${esc(i.title)}`)}<span class="dot"></span>
     <button type="button" class="title" data-a="open" aria-expanded="${open}">${esc(i.title)}</button>
-    ${due ? `<span class="due-chip" data-testid="due" title="Due ${esc(due.full)}">${esc(due.text)}</span>` : '<span class="due-chip none"></span>'}
+    ${due ? `<span class="due-chip" data-testid="due" title="${due.state === 'overdue' ? 'Carried over, still here when you are. Was due' : 'Due'} ${esc(due.full)}">${esc(due.text)}</span>` : '<span class="due-chip none"></span>'}
     ${meterHtml(i)}
     <button type="button" class="start-sq" data-a="start" data-testid="start-task" aria-label="Start ${esc(i.title)}" title="${i.work ? `Start: opens ${esc(linkName(i.work))} and moves it to Ongoing` : 'Start: moves it to Ongoing (add a link to open it too)'}">${START_ICON}</button>`;
   if (open) {
@@ -932,7 +977,7 @@ function routineRowHtml(i) {
   const late = rs && rs.late;
   const done = rs ? rs.done : false;
   const marks = [i.priority && 'priority', i.parked && 'parked'].filter(Boolean).join(' ');
-  let h = `<div class="row task-card routine-card${open ? ' open' : ''}" data-testid="item-row" data-id="${i.id}" data-f="${late ? 'slipping' : done ? 'fresh' : 'ok'}"${late ? ' data-due="overdue"' : ''}${marks ? ` data-marks="${marks}"` : ''}>
+  let h = `<div class="row task-card routine-card${open ? ' open' : ''}" data-testid="item-row" data-id="${i.id}" data-f="${done ? 'fresh' : 'ok'}"${late ? ' data-due="overdue"' : ''}${marks ? ` data-marks="${marks}"` : ''}>
     ${grip(`Drag to reorder ${esc(i.title)}`)}<span class="dot"></span>
     <button type="button" class="title" data-a="open" aria-expanded="${open}">${esc(i.title)}${i.nextStep && !done ? `<span class="row-step">${esc(i.nextStep)}</span>` : ''}</button>
     <span class="due-chip cadence" data-testid="cadence" title="${late ? `Still open from ${esc(WEEKDAY_SHORT[new Date(`${rs.due}T12:00:00`).getDay()])}` : 'Repeats'}">${late ? `from ${esc(WEEKDAY_SHORT[new Date(`${rs.due}T12:00:00`).getDay()])}` : esc(when)}</span>
@@ -1321,6 +1366,7 @@ $('sections').addEventListener('click', (e) => {
 /** The square Start button: Ongoing, and open its link, file or folder. */
 async function startItem(item, anchor) {
   let r;
+  const counted = startInfo().today;
   try { r = await api.startItem(item.id); } catch (e) { toast(`Couldn't start: ${cleanErr(e)}`); return; }
   momentum.celebrate('touch', anchor);
   if (!focus) primed = item.id;
@@ -1331,10 +1377,13 @@ async function startItem(item, anchor) {
     if (box.top < 0 || box.bottom > innerHeight) hero.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   const undo = async () => { if (primed === item.id) primed = null; await api.unstartItem(item.id, r); };
+  const win = startWinLine(counted);
+  if (win) momentum.celebrate('session', anchor);
+  const lead = win ? `${win} ` : '';
   if (!item.work) {
-    toast(`${item.title}: Ongoing`, undo, ['Add a link', () => { openItem = item.id; render(); const w = $(`work-${item.id}`); if (w) w.focus(); }]);
+    toast(`${lead}${item.title}: Ongoing`, undo, ['Add a link', () => { openItem = item.id; render(); const w = $(`work-${item.id}`); if (w) w.focus(); }]);
   } else {
-    toast(r.opened ? `Started ${item.title}: opening ${linkName(item.work)}` : `${item.title}: Ongoing. Couldn't find ${linkName(item.work)}`, undo);
+    toast(r.opened ? (win ? `${win} Opening ${linkName(item.work)}` : `Started ${item.title}: opening ${linkName(item.work)}`) : `${lead}${item.title}: Ongoing. Couldn't find ${linkName(item.work)}`, undo);
   }
 }
 

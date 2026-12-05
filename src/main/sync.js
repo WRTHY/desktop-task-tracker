@@ -36,6 +36,7 @@ const TABLES = [
   { name: 'rewards' },
   { name: 'sessions', fks: { item_id: 'items' } },
   { name: 'touches', fks: { item_id: 'items' } },
+  { name: 'starts', fks: { item_id: 'items' } },
   { name: 'entries', fks: { metric_id: 'metrics' } },
   { name: 'skips', fks: { item_id: 'items' } },
   { name: 'earned', fks: { reward_id: 'rewards', session_id: 'sessions' } },

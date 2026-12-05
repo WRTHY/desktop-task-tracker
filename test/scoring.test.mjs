@@ -145,6 +145,6 @@ test('Up next follows due dates: overdue first, then soonest, then the usual sta
   assert.ok(ranked.indexOf('Due in two days') < ranked.indexOf('Due next month'));
   assert.equal(dueBoost(items[3], now), 0, 'a far-off date changes nothing');
   const why = suggest(items, [{ id: 1, name: 'Work' }], now);
-  assert.equal(why[0].reason, 'Overdue since yesterday 12 PM.');
+  assert.equal(why[0].reason, "Carried over from yesterday 12 PM. Still here when you're ready.");
   assert.equal(why[1].reason, 'Due today 9 PM.');
 });

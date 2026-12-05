@@ -29,3 +29,10 @@ body { padding: 4px; }
   .strip.ping { animation: ping .5s cubic-bezier(.34, 1.56, .64, 1); }
   @keyframes ping { 30% { transform: scale(.97); } }
 }
+
+/* The evening time bar: a hairline along the bottom edge during project time (see timebar.css). */
+.strip { position: relative; }
+.strip .tb-track { position: absolute; left: 12px; right: 12px; bottom: 3px; height: 2px; border-radius: 99px; overflow: hidden; background: var(--accent-soft); -webkit-app-region: no-drag; }
+.strip .tb-track[hidden] { display: none; }
+.strip .tb-left { position: absolute; top: 0; bottom: 0; right: 0; background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.strip .tb-block { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--accent); }

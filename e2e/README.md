@@ -62,7 +62,7 @@ Current testids:
 | Up next | `up-next`, `energy`, `focus-clock`, `next-step-form`, `ai-steps`, `up-next-progress`, `check-in`, `music-on` |
 | Dashboard | `pulse`, `streak`, `streak-freezes`, `streak-days`, `week-coverage`, `section-health`, `momentum` |
 | Lists | `routines`, `routine`, `done-today`, `done-chip`, `inbox`, `inbox-row`, `add-form`, `sections`, `section`, `item-row`, `view-goals`, `new-goal`, `goal-progress`, `aim-card`, `brainstorm`, `idea`, `week-bar`, `day-title`, `day-task`, `day-log`, `log-weight`, `log-lift`, `log-run`, `task-edit`, `start-task`, `due`, `item-progress`, `steps`, `step-row` |
-| Evenings | `evening-launch`, `wind-down`, `review-prompt`, `session-reward`, `earned-reward` (with `data-id`) |
+| Evenings | `evening-launch`, `wind-down`, `time-bar` (`time-bar-block`), `review-prompt`, `session-reward`, `earned-reward` (with `data-id`) |
 | Overlays | `brain-dump`, `ai-helper`, `weekly-review` (`review-look-back`, `review-clear`, `park-row`, `review-look-ahead`, `focus-pick`, `focus-row`, `ai-review`), `rhythm-settings` (`reward-row`), `momentum-settings` (`theme-pick`, `badge`), `unlock`, `celebration`, `toast` |
 | Tabs | `view-week`, `metric`, `metric-form`, `journal`, `social`, `social-row`, `view-trends`, `trend-card`, `insights`, `insight`, `view-year`, `goals`, `goal` (`goal-state`, `goal-text`), `goal-form`, `year-day`, `year-grid` |
 | Other windows | `quick-capture`, `next-up-strip` |

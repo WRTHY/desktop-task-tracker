@@ -86,6 +86,7 @@ const WINDOW_SETTINGS = {
   projectTime: isTime,
   windDown: (v) => typeof v === 'boolean',
   windDownTime: isTime,
+  timeBar: (v) => typeof v === 'boolean',
   reviewDay: (v) => v === 0 || v === 1,
   nudgeStyle: (v) => ['off', 'gentle', 'firm', 'auto'].includes(v),
   celebrations: (v) => typeof v === 'boolean',

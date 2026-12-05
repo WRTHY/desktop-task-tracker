@@ -7,12 +7,15 @@ export class Strip {
   readonly title: Locator;
   readonly clock: Locator;
   readonly badge: Locator;
+  /** The evening time bar: a hairline along the bottom edge during project time. */
+  readonly timeBar: Locator;
   constructor(readonly page: Page) {
     this.root = page.getByTestId('next-up-strip');
     this.label = page.locator('#label');
     this.title = page.locator('#title');
     this.clock = page.locator('#clock');
     this.badge = page.locator('#badge');
+    this.timeBar = page.getByTestId('time-bar');
   }
   static async find(app: ElectronApplication) {
     const isStrip = (p: Page) => p.url().endsWith('/renderer/strip.html');

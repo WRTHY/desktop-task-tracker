@@ -33,6 +33,12 @@ export const TARGETS = [
     break: null,
   },
   {
+    name: 'time-bar',
+    mutate: ['src/renderer/timebar.mjs'],
+    specs: ['timebar'],
+    break: null,
+  },
+  {
     name: 'rhythm',
     mutate: ['src/renderer/rhythm.mjs', 'src/renderer/rhythm-ui.mjs'],
     specs: ['rhythm'],

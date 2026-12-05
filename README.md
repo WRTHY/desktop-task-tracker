@@ -95,6 +95,7 @@ The daily and weekly loop around the work. Times, nudges and the reward menu are
 
 - **Evening launch:** at project time (9 pm unless you change it) a card takes Up next's place: "How's the tank?" (Low, OK, Charged), one personal project with its two-minute first step, and **Start**. Sections whose name starts with "Work" are left out. If you wrote how a session on that project (or its section) felt, the card shows it back to you. **Something else** offers the next one, **Not tonight** puts Up next back.
 - **Reward menu:** a list you fill in, sized to the effort. A **small** reward for 10 minutes of focus, a **medium** one for a 25-minute session, and a **big** one the first time a day's focus passes an hour. What a session earned shows when it ends, and under Done today until you tick it off as enjoyed. It starts with a few placeholders; rename them to your own.
+- **Evening time bar:** from project time until wind-down, a thin bar at the top of Today (and a hairline along the strip) shows how much of the evening is left, like "2 h 40 min until wind-down". The part ahead shrinks as the evening goes, and each focus session you finish tonight fills in as a block. It's quiet: no red, no alerts, and it keeps running through a focus session without asking for anything. It needs wind-down on; turn it off with **Time bar** in the same settings.
 - **How did it feel?** When a session ends you can leave one line about it. That line comes back at the next evening launch, as a reminder that starting is worth it.
 - **Wind-down** (11:30 pm, optional): what moved today, one line for the week's journal (it lands on **Progress**), and tomorrow's first step for the last project you worked on. It never shows during a focus session.
 - **Weekly review** (Sunday evening, or Monday): a prompt on Up next, or **Weekly review** in the sidebar any time. **Look back** at the last 7 days, **clear** the Inbox and park projects that have been quiet three weeks or more, then **look ahead**: pick up to three focus projects and give each a first step and a time. Monday is framed as a fresh start, whatever last week looked like.
@@ -288,6 +289,7 @@ src/renderer/pulse.mjs  Streaks, freezes, done today and the dashboard tiles
 src/renderer/start.css  Styles for the Phase 1 "help with starting" features
 src/renderer/rhythm.mjs Pure logic for evenings, rewards, the weekly review, stuck, nudges and the tray dot
 src/renderer/rhythm-ui.mjs  The evening cards, weekly review and Evenings & rewards panels
+src/renderer/timebar.mjs   The evening time bar: time left until wind-down and tonight's sessions (Today and the strip)
 src/renderer/rhythm.css Styles for the Phase 2 "rhythm" features
 src/renderer/momentum.mjs  Pure logic for steps, badges and themes, learning, insights and daily variety
 src/renderer/momentum-ui.mjs  Steps editor, celebrations, Look & badges settings, evening check-in, insights card

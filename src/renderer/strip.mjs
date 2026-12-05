@@ -1,6 +1,7 @@
 // The slim always-on-top strip: just the one next pick (or the running 10-minute timer).
 import { suggest, daysSince, freshness, checklist } from './scoring.mjs';
 import { suggestOptions } from './momentum.mjs';
+import { eveningBar, drawBar } from './timebar.mjs';
 
 const api = window.tracker;
 const $ = (id) => document.getElementById(id);
@@ -25,7 +26,22 @@ async function load() {
   render();
 }
 
+/** A hairline along the strip's bottom edge during project time, even while focusing: it never asks for anything. */
+function renderTimeBar() {
+  const el = $('timebar');
+  const bar = eveningBar({ settings, sessions: state.sessions || [] });
+  el.hidden = !bar;
+  if (!bar) return;
+  el.title = bar.label;
+  el.setAttribute('aria-valuemax', String(Math.round((bar.end - bar.start) / 60000)));
+  el.setAttribute('aria-valuenow', String(bar.leftMin));
+  el.setAttribute('aria-valuetext', bar.label);
+  drawBar(el, bar);
+}
+setInterval(renderTimeBar, 30 * 1000);
+
 function render() {
+  renderTimeBar();
   const strip = $('strip');
   const inbox = state.sections.find((s) => s.name === 'Inbox')?.id;
   const items = inbox ? state.items.filter((i) => i.sectionId !== inbox) : state.items;

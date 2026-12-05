@@ -283,6 +283,8 @@ export function createRhythm(deps) {
         <span class="rs-inline"><input id="rsLaunchOn" type="checkbox"${s.launch ? ' checked' : ''}><input id="rsProject" type="time" value="${esc(s.projectTime)}" aria-label="Project time starts"${s.launch ? '' : ' disabled'}></span>
         <label for="rsWindOn">Wind-down</label>
         <span class="rs-inline"><input id="rsWindOn" type="checkbox"${s.windDown ? ' checked' : ''}><input id="rsWind" type="time" value="${esc(s.windDownTime)}" aria-label="Wind-down time"${s.windDown ? '' : ' disabled'}></span>
+        <label for="rsBarOn">Time bar</label>
+        <span class="rs-inline"><input id="rsBarOn" type="checkbox"${deps.getSettings().timeBar !== false ? ' checked' : ''}${s.windDown ? '' : ' disabled'}><span class="rs-hint">Shows how much of project time is left</span></span>
         <label for="rsReview">Weekly review</label>
         <select id="rsReview"><option value="0"${s.reviewDay === 0 ? ' selected' : ''}>Sunday evening</option><option value="1"${s.reviewDay === 1 ? ' selected' : ''}>Monday</option></select>
       </div>
@@ -313,6 +315,7 @@ export function createRhythm(deps) {
     if (t.id === 'rsProject' && t.value) saveSetting('projectTime', t.value);
     if (t.id === 'rsWind' && t.value) saveSetting('windDownTime', t.value);
     if (t.id === 'rsWindOn') saveSetting('windDown', t.checked);
+    if (t.id === 'rsBarOn') saveSetting('timeBar', t.checked);
     if (t.id === 'rsLaunchOn') saveSetting('launch', t.checked);
     if (t.id === 'rsReview') saveSetting('reviewDay', Number(t.value));
     const rw = t.dataset.rw;

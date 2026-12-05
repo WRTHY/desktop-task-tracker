@@ -69,6 +69,23 @@ export class RhythmSettings {
     await this.root.getByLabel('New reward size').selectOption({ label: size });
     await this.root.getByRole('button', { name: 'Add', exact: true }).click();
   }
+  timeBar() { return this.root.getByLabel('Time bar'); }
   nudge(style: 'Off' | 'Gentle' | 'Firm' | 'Compare both') { return this.root.getByRole('radiogroup', { name: 'Nudge style' }).getByRole('button', { name: style, exact: true }); }
   async close() { await this.page.getByTestId('settings').getByRole('button', { name: 'Done', exact: true }).click(); await expect(this.root).toBeHidden(); }
+}
+
+/** The evening time bar at the top of Today: project time left until wind-down, with tonight's sessions as blocks. */
+export class TimeBar {
+  readonly root: Locator;
+  readonly left: Locator;
+  readonly focused: Locator;
+  readonly meter: Locator;
+  readonly blocks: Locator;
+  constructor(page: Page) {
+    this.root = page.getByTestId('time-bar');
+    this.left = this.root.locator('#timebarLeft');
+    this.focused = this.root.locator('#timebarFocus');
+    this.meter = this.root.getByRole('meter', { name: 'Project time left' });
+    this.blocks = this.root.getByTestId('time-bar-block');
+  }
 }

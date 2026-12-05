@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { UpNextCard } from './UpNextCard';
 import { Sections } from './Sections';
 import { AiHelper, BrainDump, Pulse, Toast } from './Panels';
-import { EveningLaunch, WindDown, WeeklyReview, RhythmSettings } from './Rhythm';
+import { EveningLaunch, WindDown, WeeklyReview, RhythmSettings, TimeBar } from './Rhythm';
 import { ThisWeek, Trends } from './LifeViews';
 import { MomentumSettings, StepsEditor } from './Momentum';
 import { YearView, Social, AiReview } from './Horizon';
@@ -27,6 +27,7 @@ export class NudgePage {
   readonly trends: Trends;
   readonly launch: EveningLaunch;
   readonly windDown: WindDown;
+  readonly timeBar: TimeBar;
   readonly review: WeeklyReview;
   readonly rhythmSettings: RhythmSettings;
   readonly momentum: MomentumSettings;
@@ -55,6 +56,7 @@ export class NudgePage {
     this.trends = new Trends(page);
     this.launch = new EveningLaunch(page);
     this.windDown = new WindDown(page);
+    this.timeBar = new TimeBar(page);
     this.review = new WeeklyReview(page);
     this.rhythmSettings = new RhythmSettings(page);
     this.momentum = new MomentumSettings(page);

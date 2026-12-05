@@ -16,6 +16,7 @@ import { createGoals } from './goals-ui.mjs';
 import { layoutBento, watchBento } from './bento.mjs';
 import { createCover } from './cover.mjs';
 import { dueLabel, linkName, dueDate, timeShort } from './task.mjs';
+import { eveningBar, drawBar, durationLabel } from './timebar.mjs';
 import { weekOf, addDays as shiftDay, dayPlan, weekCounts, workoutFor, weighIn, dayTitle, bodyMetrics, BODY } from './week.mjs';
 
 const api = window.tracker;
@@ -199,6 +200,7 @@ function render() {
   cover.update(focus);
   renderPulse(sections, items);
   renderWeekBar(items);
+  renderTimeBar();
   renderDay(items);
   renderDone(items);
   renderInbox(sections, items);
@@ -622,6 +624,26 @@ async function askAi(item, sec) {
   }
   render();
 }
+
+/* ---------- the evening time bar: project time until wind-down, as a shape ---------- */
+
+function renderTimeBar() {
+  const bar = eveningBar({ settings, sessions: state.sessions });
+  const el = $('timebar');
+  el.hidden = !bar;
+  if (!bar) return;
+  $('timebarLeft').textContent = bar.label;
+  $('timebarFocus').textContent = bar.focusMin ? `${durationLabel(bar.focusMin)} focused` : '';
+  const track = $('timebarTrack');
+  const total = Math.round((bar.end - bar.start) / 60000);
+  track.setAttribute('aria-valuemax', String(total));
+  track.setAttribute('aria-valuenow', String(Math.min(total, bar.leftMin)));
+  track.setAttribute('aria-valuetext', bar.label);
+  track.setAttribute('aria-label', 'Project time left');
+  drawBar(track, bar);
+}
+// Minutes tick by between loads: redraw just the bar, so nothing else on Today moves under the cursor.
+setInterval(() => { if (!sortable.active()) renderTimeBar(); }, 30 * 1000);
 
 /* ---------- the week: a day bar, and the picked day's plan ---------- */
 

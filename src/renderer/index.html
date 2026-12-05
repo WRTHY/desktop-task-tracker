@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="goals.css">
   <link rel="stylesheet" href="bento.css">
   <link rel="stylesheet" href="cover.css">
+  <link rel="stylesheet" href="timebar.css">
 </head>
 <body>
   <header class="top">
@@ -61,6 +62,10 @@
 
   <div id="view-today">
   <nav class="weekbar" id="weekbar" data-testid="week-bar" aria-label="This week"></nav>
+  <section class="timebar" id="timebar" data-testid="time-bar" aria-label="Evening time bar" hidden>
+    <span class="tb-text"><b id="timebarLeft"></b><span class="tb-focus" id="timebarFocus"></span></span>
+    <span class="tb-track" id="timebarTrack" role="meter" aria-valuemin="0"></span>
+  </section>
   <div class="review-prompt" id="reviewPrompt" data-testid="review-prompt" hidden></div>
   <section class="evening" id="launch" data-testid="evening-launch" aria-label="Project time" hidden></section>
   <section class="evening wind" id="winddown" data-testid="wind-down" aria-label="Wind down" hidden></section>
